@@ -261,7 +261,8 @@ agent，就把它變成確定性檢查，而不是在 AGENTS.md 多寫一行。
    observe，小改動不提醒，量不到就放行——它是新鮮度提醒，fail-closed 的仍是 review gate。
 2. **`kit delta`**。從 diff 算出新增的檔案與結構標記、被碰的裁判（既有測試、snapshot、檢查設定）、新增的
    抑制標記、依賴變化。驗收卡的「結構性變更」與 reviewer 的 brief 都用它，不再由實作者申報。報告，不阻擋。
-3. **review brief**。有 spec、`kit delta` 有內容、或批次碰到 UI 檔與裁判檔時，`/kit:review` 把 owner 的原話、
+3. **review brief**。有 spec、`kit delta` 的結構／裁判／抑制標記／依賴任一段非空（只有「新增檔案」不算）、
+   或批次碰到 UI 檔、`REVIEW.md`、`kit.toml` 時，`/kit:review` 把 owner 的原話、
    spec、驗收條件寫成檔案，由 helper 連同 `kit delta` 與 `REVIEW.md` 的 baseline diff 交給 reviewer；內容永不
    經過 shell 解析。其餘批次仍走 codex 原生 review（它不收自訂文字），reviewer 只有 diff。
 
