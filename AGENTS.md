@@ -8,13 +8,14 @@ kit v5 本身的 repo:Claude Code plugin + `kit` CLI + 本機 git guard,給「�
 
 - Language / framework: Bash(hooks、guard)、Python 3.11 純標準庫(`kit` CLI)
 - Services: none(gitleaks / osv-scanner 由 `kit doctor --install` 以 sha256 釘版安裝)
-- Test: `bash tests/run-all.sh`   <!-- 全部 smoke + unit;gitleaks 相關斷言需要 $KIT_TOOLS/gitleaks 或 PATH 上的 gitleaks -->
+- Test: `bash tests/run-all.sh`;秒級子集 `bin/kit verify`(`kit.toml [verify.fast]`)   <!-- 全部 smoke + unit;gitleaks 相關斷言需要 $KIT_TOOLS/gitleaks 或 PATH 上的 gitleaks -->
 
 ## File layout
 
 - `plugin/` — 出貨給使用者的 plugin:`hooks/`、`rules/`、`skills/`、`agents/`、`guard/`、`templates/`
 - `cli/` + `bin/kit` — `kit` CLI;`bin/proj` — 專案總覽
 - `tests/` — smoke(`tests/*.sh`)+ unit(`tests/unit/`);`tests/tools/anonymize.py` 是一次性匿名化腳本
+- `docs/specs/` — 進行中的需求與計畫(tracked);`kit-p0-upgrade.md` 是 v5.2 的計畫、實測與決策表
 - `docs/design-history/` — 歷史設計與 plan(非活文件);`ARCHITECTURE.md` / `DEFENSES.md` 為活文件
 
 ## Constraints

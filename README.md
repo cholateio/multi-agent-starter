@@ -98,7 +98,8 @@ claude plugin validate ./plugin --strict
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | kit 為什麼長這樣；v1 到 v5 的版本歷史（繁體中文） |
 | [`docs/harness-diagnosis.md`](docs/harness-diagnosis.md) | hook 設計背後的失敗情境（繁體中文） |
 | [`docs/instruction-audit.md`](docs/instruction-audit.md) | 規則稽核流程（繁體中文） |
-| [`docs/design-history/`](docs/design-history/) | 過去的計畫與規格；不再持續更新 |
+| [`docs/specs/`](docs/specs/) | 進行中的計畫與實測紀錄（v5.2：`kit-p0-upgrade.md`） |
+| [`docs/design-history/`](docs/design-history/) | 過去的計畫與規格，含 v4.10 的機制導讀；不再持續更新 |
 
 ## 授權
 

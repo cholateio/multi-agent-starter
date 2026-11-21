@@ -119,10 +119,10 @@ API 呼叫都重複攜帶,越肥 → compact 越早 → 迷航越早。這層專
 
 ## 三、Harness engineering 防護(物理層:hooks / gate / 所有權,deterministic)
 
-核心防線全在這層——因為只有這層在模型迷航後**仍然有效**。五支 hook 預設
-開啟(v3.5 起),user-only 逃生口 `KIT_PROTECT=off` / `KIT_BREAKER=off` /
-`KIT_REVIEW_GATE=off`(啟動前 export;模型自己 export 沒用,hook 吃的是
-claude 啟動時的環境)。
+核心防線全在這層——因為只有這層在模型迷航後**仍然有效**。六支 hook 預設
+開啟(v3.5 起;第六支 verify-gate 為 v5.2,預設 observe),user-only 逃生口 `KIT_PROTECT=off` /
+`KIT_BREAKER=off` / `KIT_REVIEW_GATE=off` / `KIT_VERIFY_GATE=off`(啟動前 export;模型自己 export 沒用,
+hook 吃的是 claude 啟動時的環境;verify gate 的模式另可寫在機器層 `config.toml` 的 `verify_gate`)。
 
 - **protect-paths.sh**(PreToolUse,Edit/Write/NotebookEdit)——兩檔防護:
   專案 `kit.toml` 的 `protected` 清單(v4 為 `.claude/protected-paths`)命中即 **hard-deny**(你宣告的專案禁區,

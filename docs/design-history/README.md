@@ -2,13 +2,15 @@
 
 > 2026-07-24 文件瘦身時，由 `docs/superpowers/{plans,specs}/` 扁平化搬來，
 > 並收入外部研究文件。**這裡的東西不是現行規範**——現行規範看
-> `.claude/rules/`（自動載入）、`.claude/docs/`（路由載入）、
-> `docs/harness-diagnosis.md`（防線設計依據）。
+> `plugin/rules/`（SessionStart 注入）、`plugin/skills/`（按需載入）、
+> `ARCHITECTURE.md`／`DEFENSES.md`（活文件），進行中的計畫在 `docs/specs/`。
 
 ## 這裡有什麼
 
 - **`YYYY-MM-DD-kit-vX.Y-*.md`** — 各版本當時的 plan / spec（v3.2–v4.5）。
   記錄「當時為什麼這樣決定」，價值在考古，不在照著做。
+- **`2026-08-20-kit-v4.10-guide.html`** — v4.10 的逐檔機制導讀（五支 hook、五份 rule 的時代）。
+  2026-11-22 從 `docs/kit-guide.html` 搬來：v5 之後的安裝形態、檔案位置與元件數都已不同。
 - **`AI Coding Agent.md`** — 外部研究文件（Prompt → Context → Harness 框架），
   v3.5 的 gap 分析依據。
 

@@ -190,7 +190,7 @@ LESSONS→kit 的回饋迴路首次完整跑通）。設計與七輪 codex 計�
 3. **維護件**：LESSONS 門檻中文修正（300 行為準，byte 限僅 ASCII 檔）、
    R5 加代理變數列。rules/ no-growth 不變量守住（19621→19615B）。
 
-### v5（當前）：機器級安裝與機隊安全流程
+### v5：機器級安裝與機隊安全流程
 
 v4 的三件承重牆（Stop gate、tool-breaker、re-anchor）不動；v5 改的是**安裝形態**與
 **洩漏面**，兩者同源——v4 把 kit 複製進每個專案並 tracked。審計（2026-10）的收據：
@@ -246,7 +246,7 @@ kit repo 自己的衛生（Phase 6）：HEAD 對陌生人乾淨——私人專�
 教訓:**別的元件也會設同一個旗標。** 旗標的語意是「有 Stop hook 讓回合續跑」,不是「你剛攔過」;把共用訊號
 當成自己的狀態,在只有一支 Stop hook 的世界裡看不出問題。
 
-### v5.2：確定性驗證層
+### v5.2（當前）：確定性驗證層
 
 觸發是 owner 對 5.2 第一版計畫的一句話：「驗證方面我不放心」。那一版對「AI 擅自新增 UI 結構」的解法是一條
 常駐規則、一個 skill、一份 reviewer rubric——全是 prose，唯一確定性的部分只是文件裡的範例。kit 的 hook 層
@@ -333,7 +333,7 @@ v3 直接讓 superpowers 主導，**我們只在 plan 寫完和實作完成時�
 
 ## 五、Hooks 為什麼是「最少必要」
 
-v3 引入兩個 hooks，v3.3 補上第三個，v4.0 加到五個：
+v3 引入兩個 hooks，v3.3 補上第三個，v4.0 加到五個，v5.2 加第六個：
 
 - `session-start.sh`（SessionStart）：廣播 kit context（profile、marker 路徑）
   + 記 review gate 的 git baseline（v3.3）+ compact/resume 重錨定（v4.0）
@@ -344,6 +344,8 @@ v3 引入兩個 hooks，v3.3 補上第三個，v4.0 加到五個：
   kit-owned 檔案轉 ask 請示（無人值守等同封鎖）
 - `tool-breaker.sh`（PreToolUse + PostToolUseFailure，v4.0）：重試螺旋
   熔斷 + 失敗密度警示 + 埋點日誌
+- `verify-gate.sh`（Stop，v5.2）：這棵工作樹跑過專案宣告的檢查沒有、
+  破檻的批次有沒有以驗收卡結尾；預設只觀察，量不到就放行
 
 「沒它就會出錯」的判準在 v4.0 有了操作化版本：**違反時能被物理偵測的
 紀律才做成 hook**；其餘進 rules 檔，並誠實接受 prompt-level 的強度上限。

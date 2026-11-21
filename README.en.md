@@ -98,7 +98,8 @@ claude plugin validate ./plugin --strict
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Why the kit is shaped this way; version history v1 to v5 (zh-TW) |
 | [`docs/harness-diagnosis.md`](docs/harness-diagnosis.md) | Failure scenarios behind the hook design (zh-TW) |
 | [`docs/instruction-audit.md`](docs/instruction-audit.md) | Rule audit procedure (zh-TW) |
-| [`docs/design-history/`](docs/design-history/) | Historical plans and specs; not living documents |
+| [`docs/specs/`](docs/specs/) | Current plans and measurement records (v5.2: `kit-p0-upgrade.md`, zh-TW) |
+| [`docs/design-history/`](docs/design-history/) | Historical plans and specs, including the v4.10 mechanism guide; not living documents |
 
 ## License
 
