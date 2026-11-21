@@ -138,17 +138,19 @@ def _run_check(root, name: str, cmd: str, timeout: int, logf: Path) -> dict:
             timed_out = True
             # TERM, a short grace, then ALWAYS KILL the group: the shell leader exiting on
             # TERM says nothing about a background child that ignores it (review 2026-11-21).
-            for sig, grace in ((signal.SIGTERM, 1.0), (signal.SIGKILL, 2.0)):
+            # The leader is NOT reaped until after the KILL: an unreaped (zombie) leader
+            # keeps its pid — and so the group id — reserved, so the delayed killpg cannot
+            # land on a recycled, unrelated group.
+            for sig, grace in ((signal.SIGTERM, 1.0), (signal.SIGKILL, 0.0)):
                 try:
                     os.killpg(proc.pid, sig)
                 except (ProcessLookupError, PermissionError):
                     pass
-                try:
-                    proc.wait(timeout=grace)
-                except subprocess.TimeoutExpired:
-                    pass
-                if sig == signal.SIGTERM:
-                    time.sleep(0.2)
+                time.sleep(grace)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
             rc = proc.returncode if proc.returncode is not None else -9
     return {"name": name, "exit": rc, "secs": round(time.monotonic() - t0, 2), "timed_out": timed_out}
 
