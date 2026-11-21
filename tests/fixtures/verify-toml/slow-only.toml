@@ -1,0 +1,4 @@
+kit = 5
+
+[verify.slow]
+e2e = "npx playwright test"

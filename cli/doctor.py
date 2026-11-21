@@ -315,7 +315,25 @@ def run_checks() -> Report:
             if unknown:
                 rep.add("WARN", "kit.toml", f"unknown literal name(s) in allow_literals: {', '.join(unknown)} "
                         "(not in privacy.local.toml; the guard ignores them)")
+            verify_report(rep, Path.cwd())
     return rep
+
+
+def verify_report(rep, root: Path) -> None:
+    """[verify]: nothing declared → WARN (the Stop gate has nothing to ask for);
+    last fast run over the budget → WARN (a slow fast lane taxes every tweak)."""
+    from cli import verify
+    cfg = kittoml.load_verify(root / "kit.toml")
+    if not cfg.fast:
+        rep.add("WARN", "verify", "no [verify.fast] checks declared — nothing deterministic runs before a stop; "
+                "`kit verify --suggest` prints a starting point")
+        return
+    st = verify.read_stamp(root, "fast")
+    if st and st.get("secs", 0) > verify.FAST_BUDGET_SECS:
+        rep.add("WARN", "verify", f"the last fast run took {st['secs']}s (budget {verify.FAST_BUDGET_SECS}s) — "
+                "move the slow checks to [verify.slow]")
+    else:
+        rep.add("OK", "verify", f"{len(cfg.fast)} fast / {len(cfg.slow)} slow check(s) declared")
 
 
 def _pinned_on_path(name: str, want: str, log=print) -> str | None:

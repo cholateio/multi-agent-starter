@@ -178,6 +178,23 @@ claude 啟動時的環境)。
   無人值守的 headless session 結清不了批次,已知未修。
   **根目錄 `REVIEW.md` 列入敏感路徑**(v5.1.1):它是 reviewer 的 rubric,改它的批次不能 defer、不能
   model-skip(只錨根目錄;巢狀的不算)。
+- **verify-gate.sh**(Stop,v5.2)——kit-judgment 第 3、4 條(verified 與 changed-but-unverified、驗證會過期)
+  的物理版。專案在 `kit.toml [verify.fast]` 宣告檢查,`kit verify` 執行並依**工作樹 hash**蓋章;gate 只比對
+  「章上的樹 == 現在的樹」,自己從不跑檢查。三種模式(`KIT_VERIFY_GATE` 環境變數 > 機器層 `config.toml` 的
+  `verify_gate` > 預設 `observe`):`off` 靜默;`observe` 只寫紀錄,狀態不是 green 時留一行提醒給下一個 prompt;
+  `enforce` 對同一個樹狀態 block 一次(與 review gate 共用 own-block 規則)。**小改動不提醒也不攔**:批次還在
+  review gate 的小改門檻內(同一份 `gate-lib.sh` 的 `batch_measure`)時兩種模式都只照實記錄。新鮮度只認 hash
+  完全相等,沒有「只改文件不算」的白名單(檢查可能會讀 `docs/`)。檢查改動工作樹判 `dirty`,不算綠。
+  **這支 hook 呼叫 Python**(`kit verify --probe`),是對 v5 D15「hooks 只用 bash、jq、git」的例外,範圍只限
+  這一支:`[verify]` 只有 `tomllib` 一個解析器,所以 inline table、dotted key、加引號或含跳脫字元的鍵都看得到
+  同一份檢查清單;bash 另寫一套判斷必有對不上的寫法,每一個都是靜默的關閉開關。
+  **延遲**(實測 2026-11-21,各 20 次):kit repo(130 檔)中位數 70 ms、最大 72 ms;一萬檔的 fixture 中位數
+  119 ms、最大 124 ms。probe 上限 3 秒(`KIT_VERIFY_PROBE_TIMEOUT`),超過即放行並記 `probe-failed`。
+  **誠實條款**:(1) 這支 gate 是新鮮度提醒,量不到就放行(沒有 CLI、probe 失敗、算不出 hash 都只留紀錄);
+  fail-closed 的仍是 review gate。(2) 紅燈允許停下——它保證的是「有一筆剛跑過的紀錄」,不是「一定綠」。
+  (3) 章是 `~/.local/state/kit/verify/` 下的檔案,持 Bash 的模型可偽造,同 §四 #7。(4) 小改動在停下時不會被
+  要求跑檢查,要到交付時才跑。(5) 預設是 observe:沒有專案宣告檢查、或沒人把模式改成 enforce,它就只是紀錄。
+  (6) 只對 Claude Code 的 session 生效;其他 agent 可以手動跑 `kit verify`,但沒有東西要求它跑。
 - **Marker 證據化 = 逃生門加價**——v3.5 的 block 訊息**親手把 `touch <marker>`
   遞給模型**,假性完成的最短路徑是 harness 自己鋪的。v4.0 起 marker 第一行
   必須是 `reviewed-by=` 證據行(由 `/kit-review` 真跑完 review 後寫入);

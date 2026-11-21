@@ -145,6 +145,17 @@ if [[ "${KIT_REVIEW_GATE:-on}" != "off" && -f "/tmp/claude-kit-defer-${SESSION_I
 KIT_REVIEW: deferred unreviewed batch on file — settle it (review or /kit:skip-review) before declaring the task done."
 fi
 
+# v5.2 verify reminder (observe mode): verify-gate.sh leaves one line when the
+# previous turn ended on an unverified / red tree. Delivered once, inside the
+# same JSON document, then consumed.
+VERIFY_NOTE_FILE="/tmp/claude-kit-verify-note-${SESSION_ID}"
+if [[ -f "$VERIFY_NOTE_FILE" && ! -L "$VERIFY_NOTE_FILE" ]]; then
+    VERIFY_NOTE=$(head -n 1 "$VERIFY_NOTE_FILE" 2>/dev/null | cut -c1-400)
+    rm -f "$VERIFY_NOTE_FILE"
+    [[ "$VERIFY_NOTE" == KIT_VERIFY:* ]] && CTX="${CTX}
+${VERIFY_NOTE}"
+fi
+
 jq -n --arg ctx "$CTX" \
   '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $ctx}}'
 

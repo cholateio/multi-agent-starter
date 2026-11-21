@@ -1,0 +1,7 @@
+kit = 5
+# [verify.fast]
+# lint = "npm run lint"
+note = """
+[verify.fast]
+lint = "x"
+"""

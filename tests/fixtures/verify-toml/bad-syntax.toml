@@ -1,0 +1,3 @@
+kit = 5
+[verify.fast
+lint = "x"

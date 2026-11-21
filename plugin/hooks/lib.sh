@@ -147,6 +147,39 @@ kit_ownblock_record() {
 
 kit_ownblock_clear() { [[ -d "$1" ]] || rm -f "$1" 2>/dev/null; return 0; }
 
+# kit_verify_gate_mode: off | observe | enforce. KIT_VERIFY_GATE env (fixed at
+# Claude Code launch, user-only) > `verify_gate` in the machine config.toml >
+# observe. Machine-level on purpose: a project file the model edits must not
+# be able to switch enforcement off. Unknown values read as observe.
+kit_verify_gate_mode() {
+    local m="${KIT_VERIFY_GATE:-}" cfg="${KIT_CONFIG_HOME:-${HOME:-}/.config/kit}/config.toml"
+    if [[ -z "$m" && -f "$cfg" ]]; then
+        m=$(sed -nE '/^[[:space:]]*\[/q; s/^[[:space:]]*verify_gate[[:space:]]*=[[:space:]]*"?([A-Za-z]*)"?.*/\1/p' "$cfg" 2>/dev/null | head -n 1)
+    fi
+    case "$m" in off|enforce) printf '%s' "$m" ;; *) printf 'observe' ;; esac
+}
+
+# kit_cli_path: the kit CLI entry script, or nothing. Sibling of the plugin
+# root first (same version as these hooks), then config.toml kit_root, then PATH.
+kit_cli_path() {
+    local here cfg root p
+    # KIT_CLI: launch-env override (tests; unusual installs). Set but unusable = no CLI.
+    if [[ -n "${KIT_CLI:-}" ]]; then
+        [[ -f "$KIT_CLI" ]] && { printf '%s' "$KIT_CLI"; return 0; }
+        return 1
+    fi
+    here="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)"
+    [[ -n "$here" && -f "$here/bin/kit" ]] && { printf '%s' "$here/bin/kit"; return 0; }
+    cfg="${KIT_CONFIG_HOME:-${HOME:-}/.config/kit}/config.toml"
+    if [[ -f "$cfg" ]]; then
+        root=$(sed -nE '/^[[:space:]]*\[/q; s/^[[:space:]]*kit_root[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$cfg" 2>/dev/null | head -n 1)
+        root="${root/#\~/${HOME:-}}"
+        [[ -n "$root" && -f "$root/bin/kit" ]] && { printf '%s' "$root/bin/kit"; return 0; }
+    fi
+    p="$(command -v kit 2>/dev/null)" && [[ -n "$p" ]] && { printf '%s' "$p"; return 0; }
+    return 1
+}
+
 # kit_profile: KIT_PROFILE env (non-empty) > `profile` in
 # ${KIT_CONFIG_HOME:-$HOME/.config/kit}/config.toml > "full".
 kit_profile() {

@@ -108,6 +108,20 @@ else
     TOOLS="no external reviewer; reviews are same-model self-reviews (state/time isolation only)"
 fi
 
+# v5.2: declared checks + verify-gate mode, from the CLI probe (the only [verify] parser)
+VERIFY_LINE="none declared (kit verify --suggest prints a starting point)"
+if KIT_CLI=$(kit_cli_path) && command -v python3 >/dev/null 2>&1; then
+    VPROBE=$(timeout 2 python3 "$KIT_CLI" verify --probe --tree "" --root "$PROJ" 2>/dev/null) || VPROBE=""
+    case "$(printf '%s' "$VPROBE" | jq -r '.config // ""' 2>/dev/null)" in
+        valid)   VERIFY_LINE="fast=$(printf '%s' "$VPROBE" | jq -r '.fast') slow=$(printf '%s' "$VPROBE" | jq -r '.slow') checks in kit.toml [verify]; run: kit verify (fast) / kit verify --all; gate=$(kit_verify_gate_mode)" ;;
+        invalid) VERIFY_LINE="kit.toml [verify] is INVALID - no check can run; run: kit doctor" ;;
+        absent)  ;;
+        *)       VERIFY_LINE="unknown (kit verify --probe failed)" ;;
+    esac
+else
+    VERIFY_LINE="kit CLI not found - the verify gate is inactive on this machine"
+fi
+
 CONTEXT="KIT_CONTEXT (multi-agent kit ${KIT_VERSION})
 - Active profile: ${PROFILE} — ${TOOLS}
 - Stop-gate files for THIS session (a bare touch NEVER passes the gate — each needs its evidence line, and only the named skill writes it):
@@ -119,7 +133,8 @@ CONTEXT="KIT_CONTEXT (multi-agent kit ${KIT_VERSION})
 - Workflow rules: injected above as KIT_RULES[core] and KIT_RULES[judgment] (plugin hook; not in .claude/rules anymore)
 - Plugin root: ${PLUGIN_ROOT}
 - Project: kit.toml visibility=${VISIBILITY:-unset} protected=${PROTECTED_N}
-- Guard: hooksPath=${GUARD_HP} gitleaks=${GUARD_GL}"
+- Guard: hooksPath=${GUARD_HP} gitleaks=${GUARD_GL}
+- Verify: ${VERIFY_LINE}"
 [[ -n "${LF_NOTE:-}" ]] && CONTEXT="${CONTEXT}
 - Local-only files: ${LF_NOTE//$'\n'/ | }"
 

@@ -16,6 +16,10 @@ VISIBILITIES = ("public", "private")
 LICENSES = ("MIT", "CC-BY-4.0", "none")
 LANGS = ("en", "zh-TW")
 LITERAL_NAME_RE = re.compile(r"^[a-z0-9-]{3,40}$")
+CHECK_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,30}$")
+LANES = ("fast", "slow")
+DEFAULT_TIMEOUTS = {"fast": 120, "slow": 1200}
+MAX_TIMEOUT = 6 * 3600
 
 
 @dataclass
@@ -28,6 +32,89 @@ class KitToml:
     allow_paths: list[str] = field(default_factory=list)
     allow_literals: list[str] = field(default_factory=list)
     path: Path | None = None
+
+
+@dataclass
+class VerifyConfig:
+    """[verify] / [structure]. `status`: absent (no [verify] table) | valid | invalid.
+    tomllib is the ONLY parser of this section — the Stop gate asks the CLI
+    (kit verify --probe) instead of scanning the text, so every TOML encoding of
+    the same tables yields the same checks (docs/specs/kit-p0-upgrade.md §1)."""
+    status: str = "absent"
+    fast: dict[str, str] = field(default_factory=dict)
+    slow: dict[str, str] = field(default_factory=dict)
+    timeouts: dict[str, int] = field(default_factory=lambda: dict(DEFAULT_TIMEOUTS))
+    markers: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+    def lane(self, name: str) -> dict[str, str]:
+        return self.fast if name == "fast" else self.slow
+
+
+def _verify_errors(d: dict) -> list[str]:
+    errs: list[str] = []
+    v = d.get("verify")
+    if v is not None:
+        if not isinstance(v, dict):
+            return ["kit.toml: [verify] must be a table"]
+        for key in v:
+            if key not in ("fast", "slow", "fast_timeout", "slow_timeout"):
+                errs.append(f"kit.toml: [verify] unknown key {key!r} (fast, slow, fast_timeout, slow_timeout)")
+        for lane in LANES:
+            checks = v.get(lane, {})
+            if not isinstance(checks, dict):
+                errs.append(f"kit.toml: [verify.{lane}] must be a table of name = \"command\"")
+                continue
+            for name, cmd in checks.items():
+                if not CHECK_NAME_RE.match(name):
+                    errs.append(f"kit.toml: [verify.{lane}] check name {name[:40]!r} must match {CHECK_NAME_RE.pattern}")
+                if not isinstance(cmd, str) or not cmd.strip():
+                    errs.append(f"kit.toml: [verify.{lane}] {name[:40]!r} must be a non-empty command string")
+            t = v.get(f"{lane}_timeout")
+            if t is not None and (isinstance(t, bool) or not isinstance(t, int) or not 1 <= t <= MAX_TIMEOUT):
+                errs.append(f"kit.toml: [verify] {lane}_timeout must be an integer 1..{MAX_TIMEOUT} (seconds)")
+        if isinstance(v.get("fast"), dict) and isinstance(v.get("slow"), dict):
+            both = sorted(set(v["fast"]) & set(v["slow"]))
+            if both:
+                errs.append(f"kit.toml: [verify] check name(s) in both lanes: {', '.join(both)}")
+    s = d.get("structure")
+    if s is not None:
+        if not isinstance(s, dict):
+            errs.append("kit.toml: [structure] must be a table")
+        else:
+            m = s.get("markers", [])
+            if not isinstance(m, list) or not all(isinstance(x, str) for x in m):
+                errs.append("kit.toml: [structure] markers must be an array of strings (Python regex)")
+            else:
+                for x in m:
+                    try:
+                        re.compile(x)
+                    except re.error as e:
+                        errs.append(f"kit.toml: [structure] marker {x[:40]!r} is not a valid regex: {e}")
+    return errs
+
+
+def load_verify(path: Path) -> VerifyConfig:
+    """Never raises: an unreadable / malformed kit.toml is status=invalid."""
+    try:
+        with Path(path).open("rb") as f:
+            d = tomllib.load(f)
+    except FileNotFoundError:
+        return VerifyConfig()
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return VerifyConfig(status="invalid", errors=[f"kit.toml: {e}"])
+    errs = _verify_errors(d)
+    if errs:
+        return VerifyConfig(status="invalid", errors=errs)
+    v, s = d.get("verify"), d.get("structure") or {}
+    cfg = VerifyConfig(markers=list(s.get("markers", [])))
+    if v is None:
+        return cfg
+    cfg.status = "valid"
+    cfg.fast, cfg.slow = dict(v.get("fast", {})), dict(v.get("slow", {}))
+    for lane in LANES:
+        cfg.timeouts[lane] = v.get(f"{lane}_timeout", DEFAULT_TIMEOUTS[lane])
+    return cfg
 
 
 def _str_list(v) -> list[str]:
@@ -130,6 +217,7 @@ def validate_kit_toml(path: Path) -> list[str]:
         if not LITERAL_NAME_RE.match(name):
             errs.append(f"kit.toml: [privacy] allow_literals entry {name[:12]!r}... is not a literal NAME "
                         "(^[a-z0-9-]{3,40}$) — reference privacy.local.toml names, never values")
+    errs.extend(_verify_errors(d))
     return errs
 
 

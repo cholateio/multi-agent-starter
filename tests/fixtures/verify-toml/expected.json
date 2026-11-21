@@ -1,0 +1,61 @@
+{
+  "std-headers.toml": {
+    "config": "valid",
+    "fast": {
+      "lint": "npm run lint",
+      "unit": "npm test"
+    }
+  },
+  "inline-table.toml": {
+    "config": "valid",
+    "fast": {
+      "lint": "npm run lint",
+      "unit": "npm test"
+    }
+  },
+  "dotted-keys.toml": {
+    "config": "valid",
+    "fast": {
+      "lint": "npm run lint",
+      "unit": "npm test"
+    }
+  },
+  "quoted-header.toml": {
+    "config": "valid",
+    "fast": {
+      "lint": "npm run lint",
+      "unit": "npm test"
+    }
+  },
+  "escaped-key.toml": {
+    "config": "valid",
+    "fast": {
+      "lint": "npm run lint",
+      "unit": "npm test"
+    }
+  },
+  "header-in-comment-and-string.toml": {
+    "config": "absent"
+  },
+  "empty-verify.toml": {
+    "config": "valid"
+  },
+  "slow-only.toml": {
+    "config": "valid",
+    "slow": [
+      "e2e"
+    ]
+  },
+  "no-verify.toml": {
+    "config": "absent"
+  },
+  "bad-syntax.toml": {
+    "config": "invalid"
+  },
+  "bad-name.toml": {
+    "config": "invalid"
+  },
+  "bad-type.toml": {
+    "config": "invalid"
+  }
+}

@@ -1,0 +1,5 @@
+kit = 5
+
+["verify"."fast"]
+lint = "npm run lint"
+unit = "npm test"

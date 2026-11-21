@@ -5,3 +5,12 @@ license = "MIT"
 readme_lang = "zh-TW"
 protected = [
 ]
+
+[verify.fast]
+unit = "python3 -m unittest discover -s tests/unit -q"
+smoke = "bash tests/smoke.sh"
+plugin = "bash tests/plugin-validate.sh"
+rules = "bash tests/inject-rules-smoke.sh"
+
+[verify.slow]
+all = "bash tests/run-all.sh"

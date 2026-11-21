@@ -13,6 +13,7 @@ SUBCOMMANDS = {
     "audit": ("cli.audit", "fleet audit: privacy, GitHub settings, workflows, deps"),
     "guard": ("cli.guard_cmd", "git guard status | bypass \"<reason>\""),
     "update": ("cli.update_cmd", "update the kit plugin (local checkout or GitHub marketplace)"),
+    "verify": ("cli.verify", "run the checks declared in kit.toml [verify] and record the tree they ran on"),
 }
 
 
@@ -66,6 +67,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("update", help=SUBCOMMANDS["update"][1])
     s.add_argument("--dry-run", action="store_true")
+
+    s = sub.add_parser("verify", help=SUBCOMMANDS["verify"][1])
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--all", action="store_true", help="fast lane, then slow lane")
+    g.add_argument("--slow", action="store_true", help="slow lane only")
+    s.add_argument("--only", metavar="NAME", action="append", help="run just this check (repeatable; writes no stamp)")
+    s.add_argument("--no-stamp", action="store_true", help="do not record the result (CI)")
+    s.add_argument("--suggest", action="store_true", help="print a candidate [verify] block; never writes")
+    s.add_argument("--stats", action="store_true", help="summarize the verify-gate records")
+    s.add_argument("--probe", action="store_true", help="one JSON line for the Stop hook: config, counts, tree, state")
+    s.add_argument("--tree", default=None, help="(with --probe) the caller's working-tree hash")
+    s.add_argument("--root", default=None, help="project root (default: the git toplevel of the cwd)")
     return p
 
 

@@ -346,3 +346,45 @@ class TestToolsAndPlatform(IsolatedTestCase):
         self.assertEqual(paths.load_config().get("tools_dir"), str(self.tmp / "old"))
         self._doctor_install(str(self.tmp / "new"), ok=True)
         self.assertEqual(paths.load_config().get("tools_dir"), str(self.tmp / "new"))
+
+
+class TestVerifyReport(IsolatedTestCase):
+    """kit 5.2 (M2.9, M2.14): doctor's view of kit.toml [verify]."""
+
+    def report(self, toml, stamp_secs=None):
+        import contextlib
+        from cli import verify
+        os.environ["KIT_STATE_HOME"] = str(self.tmp / "state")
+        repo = self.make_repo("r", {"kit.toml": "kit = 5\n" + toml})
+        if stamp_secs is not None:
+            verify.write_stamp(repo, {"v": 1, "lane": "fast", "tree": "0" * 40, "head": "unborn", "status": "green",
+                                      "ts": "t", "secs": stamp_secs, "checks": [], "mutated": [], "kit": "x"})
+        rep = doctor.Report()
+        with contextlib.redirect_stdout(io.StringIO()):
+            doctor.verify_report(rep, repo)
+        return rep.lines
+
+    def tearDown(self):
+        os.environ.pop("KIT_STATE_HOME", None)
+        super().tearDown()
+
+    def test_no_fast_checks_warns(self):
+        for i, toml in enumerate(("", "[verify]\n", '[verify.slow]\ne2e = "true"\n')):
+            self.tmp.joinpath("r").exists() and __import__("shutil").rmtree(self.tmp / "r")
+            lines = self.report(toml)
+            self.assertEqual([l[:2] for l in lines], [("WARN", "verify")], toml)
+            self.assertIn("kit verify --suggest", lines[0][2])
+
+    def test_declared_checks_are_ok(self):
+        self.assertEqual(self.report('[verify.fast]\na = "true"\n', stamp_secs=12.5)[0][:2], ("OK", "verify"))
+
+    def test_fast_lane_over_budget_warns(self):
+        lines = self.report('[verify.fast]\na = "true"\n', stamp_secs=31.0)
+        self.assertEqual(lines[0][:2], ("WARN", "verify"))
+        self.assertIn("31.0s", lines[0][2])
+
+    def test_invalid_verify_fails_kit_toml_validation(self):
+        from cli import kittoml
+        p = self.tmp / "kit.toml"
+        p.write_text('kit = 5\n[verify.fast]\n"Bad Name" = "x"\n')
+        self.assertTrue(any("check name" in e for e in kittoml.validate_kit_toml(p)))
