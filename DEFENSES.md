@@ -185,6 +185,8 @@ claude 啟動時的環境)。
   `enforce` 對同一個樹狀態 block 一次(與 review gate 共用 own-block 規則)。**小改動不提醒也不攔**:批次還在
   review gate 的小改門檻內(同一份 `gate-lib.sh` 的 `batch_measure`)時兩種模式都只照實記錄。新鮮度只認 hash
   完全相等,沒有「只改文件不算」的白名單(檢查可能會讀 `docs/`)。檢查改動工作樹判 `dirty`,不算綠。
+  runner 在**每一條**檢查之後都重算 hash:中途改了樹、最後又還原(prepare/test/cleanup)一樣判 `dirty`;
+  只有「同一條檢查內改了又還原」看不到。逾時先 TERM 再**一律** KILL 整個 process group。
   **這支 hook 呼叫 Python**(`kit verify --probe`),是對 v5 D15「hooks 只用 bash、jq、git」的例外,範圍只限
   這一支:`[verify]` 只有 `tomllib` 一個解析器,所以 inline table、dotted key、加引號或含跳脫字元的鍵都看得到
   同一份檢查清單;bash 另寫一套判斷必有對不上的寫法,每一個都是靜默的關閉開關。

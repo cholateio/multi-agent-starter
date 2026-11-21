@@ -200,6 +200,26 @@ class TestRunner(Base):
         time.sleep(3.6)
         self.assertFalse(marker.exists(), "a background child of the timed-out check survived")
 
+    def test_mutate_then_restore_across_checks_is_dirty_not_green(self):
+        repo = self.repo('[verify.fast]\nprepare = "echo candidate > app.py"\nunit = "true"\n'
+                         'cleanup = "printf \'original\\\\n\' > app.py"\n', {"app.py": "original\n"})
+        rc, out, _ = kit(cwd=repo)
+        self.assertEqual(rc, 1, out)
+        st = self.stamp(repo)
+        self.assertEqual((st["status"], st["mutated"]), ("dirty", []))
+        self.assertIn("restored before the end", out)
+        self.assertIn("first seen after: prepare", out)
+        self.assertEqual((repo / "app.py").read_text(), "original\n")
+
+    def test_timeout_kills_a_child_that_ignores_sigterm(self):
+        marker = self.tmp / "survivor2"
+        cmd = f"(trap '' TERM; sleep 4; touch {marker}) & sleep 30"
+        repo = self.repo('[verify]\nfast_timeout = 1\n[verify.fast]\nhang = ' + json.dumps(cmd) + "\n")
+        rc, out, _ = kit(cwd=repo)
+        self.assertEqual(rc, 1)
+        time.sleep(4.5)
+        self.assertFalse(marker.exists(), "a TERM-ignoring background child survived the timeout")
+
     def test_fast_budget_note(self):
         repo = self.repo('[verify.fast]\na = "true"\n')
         old = verify.FAST_BUDGET_SECS

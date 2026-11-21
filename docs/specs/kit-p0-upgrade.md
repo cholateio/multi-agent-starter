@@ -145,7 +145,8 @@ kit verify --stats       彙總 verify gate 的紀錄（各狀態次數），供
 - 通過印一行；失敗印最後 40 行與 log 路徑。最後印一行固定格式的摘要，例如
   `KIT_VERIFY green tree=1a2b3c4d5e6f fast=3/3 slow=-`、`KIT_VERIFY red tree=… fast=2/3 failed=types`。
   `/goal` 的 evaluator 只讀對話紀錄，這行就是它判斷的依據。
-- **檢查不得改動工作樹**：執行前後各算一次工作樹 hash，不同就判 `dirty`（不算綠），列出被改或新增的路徑，
+- **檢查不得改動工作樹**：執行前算一次、之後**每一條檢查結束**都再算一次工作樹 hash，任何一次與開頭不同就判 `dirty`（不算綠）；
+  中途改了又在最後還原也算（M2 review 的 finding）。原始規則：前後不同就判 `dirty`（不算綠），列出被改或新增的路徑，
   提示把輸出加進 `.gitignore` 或改用唯讀模式（例如 formatter 的 `--check`）。這保證「章上的樹」就是
   「被測的樹」。
 - 章：**每條 lane 各一個**——`<state>/verify/<repo-id>/fast.json`、`slow.json`（原子寫入），加 `stamps.jsonl`

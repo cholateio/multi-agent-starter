@@ -136,16 +136,19 @@ def _run_check(root, name: str, cmd: str, timeout: int, logf: Path) -> dict:
             rc = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
-            for sig in (signal.SIGTERM, signal.SIGKILL):
+            # TERM, a short grace, then ALWAYS KILL the group: the shell leader exiting on
+            # TERM says nothing about a background child that ignores it (review 2026-11-21).
+            for sig, grace in ((signal.SIGTERM, 1.0), (signal.SIGKILL, 2.0)):
                 try:
                     os.killpg(proc.pid, sig)
                 except (ProcessLookupError, PermissionError):
-                    break
+                    pass
                 try:
-                    proc.wait(timeout=2)
-                    break
+                    proc.wait(timeout=grace)
                 except subprocess.TimeoutExpired:
-                    continue
+                    pass
+                if sig == signal.SIGTERM:
+                    time.sleep(0.2)
             rc = proc.returncode if proc.returncode is not None else -9
     return {"name": name, "exit": rc, "secs": round(time.monotonic() - t0, 2), "timed_out": timed_out}
 
@@ -165,10 +168,16 @@ def run_lane(root, cfg: kittoml.VerifyConfig, lane: str, only: list[str] | None 
     logs.mkdir(parents=True, exist_ok=True)
     before = working_tree_hash(root)
     results = []
+    # The tree is re-hashed after EVERY check: a lane whose checks change the tree and
+    # put it back (prepare / test / cleanup) must not be stamped green for a tree the
+    # tests never ran on. A change made and undone inside ONE check is invisible here.
+    drifted: list[str] = []
     for name, cmd in checks.items():
         logf = logs / f"{lane}-{name}.log"
         r = _run_check(root, name, cmd, cfg.timeouts[lane], logf)
         results.append(r)
+        if before and working_tree_hash(root) != before and name not in drifted:
+            drifted.append(name)
         if r["exit"] == 0:
             print(f"ok    {lane}/{name}  {r['secs']}s", file=out)
         else:
@@ -185,11 +194,13 @@ def run_lane(root, cfg: kittoml.VerifyConfig, lane: str, only: list[str] | None 
         print(f"ERROR {lane}: could not hash the working tree — no evidence recorded as green", file=out)
     elif any(r["exit"] != 0 for r in results):
         status = "red"
-    elif before != after:
+    elif before != after or drifted:
         status = "dirty"
         mutated = [p for p in _git(root, "diff", "--no-renames", "--name-only", before, after)[1].splitlines() if p]
-        print(f"DIRTY {lane}: the checks changed the working tree ({len(mutated)} path(s)) — a check must be "
-              "read-only; add its outputs to .gitignore or use its check-only mode:", file=out)
+        what = f"{len(mutated)} path(s) differ at the end" if mutated else "it was restored before the end"
+        print(f"DIRTY {lane}: the working tree changed while the checks ran ({what}; first seen after: "
+              f"{', '.join(drifted) or 'the last check'}) — a check must be read-only; add its outputs to "
+              ".gitignore or use its check-only mode, and do not edit files during a run:", file=out)
         for p in mutated[:20]:
             print(f"    {p}", file=out)
     else:
