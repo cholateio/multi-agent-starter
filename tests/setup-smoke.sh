@@ -189,7 +189,15 @@ if [ -n "$TOOLS" ]; then
   has "s12: …with the pin's sha256" "$(cat "$(CFG)/config.toml")" "gitleaks_sha256 = \"$(sha256sum < "$TOOLS/gitleaks" | cut -d' ' -f1)\""
   has "s12: …osv-scanner too" "$(cat "$(CFG)/config.toml")" "osv_scanner_sha256 = \""
 else
-  lacks "s12: no gitleaks_sha256 without the pinned binary" "$(cat "$(CFG)/config.toml")" "gitleaks_sha256"
+  # ks() passes the caller's PATH through, so a machine that already has the pinned
+  # build on PATH (kit doctor --install) legitimately gets it recorded even without
+  # $KIT_TOOLS; "nothing recorded" only holds when setup found no real binary.
+  REC12="$(sed -n 's/^gitleaks_path = "\(.*\)"$/\1/p' "$(CFG)/config.toml")"
+  if [ -z "$REC12" ]; then
+    lacks "s12: no gitleaks_sha256 without the pinned binary" "$(cat "$(CFG)/config.toml")" "gitleaks_sha256"
+  else
+    has "s12: a pinned binary on the caller's PATH is recorded with its own sha256" "$(cat "$(CFG)/config.toml")" "gitleaks_sha256 = \"$(sha256sum < "$REC12" | cut -d' ' -f1)\""
+  fi
 fi
 
 echo
