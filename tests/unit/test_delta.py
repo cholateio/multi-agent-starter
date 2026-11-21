@@ -211,9 +211,41 @@ class TestHardening(Base):
             delta_mod.SCAN_MAX_CHANGED_LINES = old
         self.assertEqual(d["suppressions"], [])
         self.assertEqual(len(d["suppressions_skipped"]), 1)
-        self.assertIn("src/big.ts: 50 added lines", d["suppressions_skipped"][0])
+        self.assertIn("src/big.ts: 50 added / 0 deleted lines", d["suppressions_skipped"][0])
         (repo / "src/big.ts").write_text("// eslint-disable\n" * 50)
         self.assertIn("（未掃描）src/big.ts", self._text_with_limit(repo, 10))
+
+    def test_added_and_deleted_manifests_are_judges(self):
+        repo = self.repo({"sub/pyproject.toml": '[project]\nname = "s"\n[tool.pytest.ini_options]\naddopts = "-x"\n'})
+        (repo / "sub/pyproject.toml").unlink()
+        (repo / "web").mkdir()
+        (repo / "web/package.json").write_text(json.dumps({"scripts": {"test": "true"}}))
+        d = self.data(repo)
+        self.assertEqual({(x["path"], x["kind"]) for x in d["judges"]},
+                         {("sub/pyproject.toml", "manifest scripts / tool settings deleted"),
+                          ("web/package.json", "manifest scripts / tool settings added")})
+
+    def test_byte_and_deletion_limits_stop_the_scan_and_say_so(self):
+        from cli import delta as delta_mod
+        repo = self.repo({"src/shrunk.ts": "const a = 1;\n" * 300, "src/wide.ts": "const a = 1;\n"})
+        (repo / "src/shrunk.ts").write_text("// eslint-disable\n")                      # 1 added, 300 deleted
+        (repo / "src/wide.ts").write_text("const a = 1;\n// @ts-ignore " + "x" * 5000 + "\n")   # one very long added line
+        saved = (delta_mod.SCAN_MAX_CHANGED_LINES, delta_mod.SCAN_MAX_PATCH_BYTES)
+        delta_mod.SCAN_MAX_CHANGED_LINES, delta_mod.SCAN_MAX_PATCH_BYTES = 100, 1000
+        try:
+            d = self.data(repo)
+        finally:
+            delta_mod.SCAN_MAX_CHANGED_LINES, delta_mod.SCAN_MAX_PATCH_BYTES = saved
+        self.assertEqual(d["suppressions"], [])
+        notes = "\n".join(d["suppressions_skipped"])
+        self.assertIn("src/shrunk.ts: 1 added / 300 deleted lines", notes)
+        self.assertIn("src/wide.ts: patch larger than 1000 bytes", notes)
+        saved = delta_mod.SCAN_MAX_TOTAL_BYTES
+        delta_mod.SCAN_MAX_TOTAL_BYTES = 0
+        try:
+            self.assertIn("scan budget", "\n".join(self.data(repo)["suppressions_skipped"]))
+        finally:
+            delta_mod.SCAN_MAX_TOTAL_BYTES = saved
 
     def _text_with_limit(self, repo, limit):
         from cli import delta as delta_mod

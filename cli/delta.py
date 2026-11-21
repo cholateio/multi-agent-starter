@@ -217,9 +217,11 @@ def compute(root: Path, base: str, cur: str, extra_markers: list[str]) -> dict:
             b, a = parser(btxt), parser(atxt)
             # package.json / pyproject.toml also host scripts and lint / type / test settings:
             # a change outside the dependency lists is a touched judge
-            if st in ("M", "R") and base_name in ("package.json", "pyproject.toml") \
+            # (added, deleted, type-changed and renamed manifests included: None != a view)
+            if base_name in ("package.json", "pyproject.toml") \
                     and _non_dep_view(base_name, btxt) != _non_dep_view(base_name, atxt):
-                judges.append({"path": path, "kind": "manifest scripts / tool settings changed"})
+                judges.append({"path": path, "kind": "manifest scripts / tool settings "
+                               + {"A": "added", "D": "deleted"}.get(st, "changed")})
             for name in sorted(set(a) - set(b)):
                 deps.append({"file": path, "change": "added", "name": name, "spec": a[name]})
             for name in sorted(set(b) - set(a)):
@@ -235,7 +237,23 @@ def compute(root: Path, base: str, cur: str, extra_markers: list[str]) -> dict:
 
 
 SCAN_MAX_FILES = 400
-SCAN_MAX_CHANGED_LINES = 20000
+SCAN_MAX_CHANGED_LINES = 20000      # added + deleted, per file
+SCAN_MAX_PATCH_BYTES = 2_000_000    # per file: a patch is read up to here, then git is stopped
+SCAN_MAX_TOTAL_BYTES = 20_000_000   # whole scan
+
+
+def _read_patch(root, base: str, cur: str, path: str, env, limit: int) -> tuple[str, bool]:
+    """(-U0 patch text, complete?) — at most `limit` bytes are ever held: one added line can
+    be arbitrarily long, and numstat's line counts say nothing about bytes."""
+    proc = subprocess.Popen(["git", "-C", str(root), "diff", "--no-renames", "-U0", "--no-color", "--no-ext-diff",
+                             base, cur, "--", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    data = proc.stdout.read(limit + 1)
+    complete = len(data) <= limit
+    if not complete:
+        proc.kill()
+    proc.stdout.close()
+    proc.wait()
+    return data[:limit].decode("utf-8", errors="replace"), complete
 
 
 def _suppressions(root, base: str, cur: str) -> tuple[list[dict], list[str]]:
@@ -244,28 +262,34 @@ def _suppressions(root, base: str, cur: str) -> tuple[list[dict], list[str]]:
     C-quotes for non-ASCII or unusual names. Binary files and oversized diffs are
     skipped and SAID to be skipped: an incomplete scan must not read as a clean one."""
     rc, out = _git(root, "diff", "--no-renames", "--numstat", "-z", base, cur)
-    found, skipped, n = [], [], 0
+    found, skipped, n, total = [], [], 0, 0
     env = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
     for rec in out.split("\0"):
         parts = rec.split("\t", 2)
         if len(parts) != 3 or not parts[2]:
             continue
-        add, _del, path = parts
+        add, dele, path = parts
         if add == "-":
             continue                                   # binary: no text lines to scan
-        if not add.isdigit() or int(add) == 0:
+        if not add.isdigit() or not dele.isdigit() or int(add) == 0:
             continue
-        if int(add) > SCAN_MAX_CHANGED_LINES:
-            skipped.append(f"{path}: {add} added lines — not scanned for suppression markers")
+        if int(add) + int(dele) > SCAN_MAX_CHANGED_LINES:
+            skipped.append(f"{path}: {add} added / {dele} deleted lines — not scanned for suppression markers")
             continue
         n += 1
         if n > SCAN_MAX_FILES:
             skipped.append(f"more than {SCAN_MAX_FILES} changed files — the rest were not scanned for suppression markers")
             break
-        r = subprocess.run(["git", "-C", str(root), "diff", "--no-renames", "-U0", "--no-color", "--no-ext-diff",
-                            base, cur, "--", path], capture_output=True, env=env)
+        if total >= SCAN_MAX_TOTAL_BYTES:
+            skipped.append(f"scan budget of {SCAN_MAX_TOTAL_BYTES} bytes used up — {path} and later files were not scanned")
+            break
+        text_patch, complete = _read_patch(root, base, cur, path, env, min(SCAN_MAX_PATCH_BYTES, SCAN_MAX_TOTAL_BYTES - total))
+        total += len(text_patch)
+        if not complete:
+            skipped.append(f"{path}: patch larger than {SCAN_MAX_PATCH_BYTES} bytes — not scanned for suppression markers")
+            continue
         lineno = 0
-        for line in r.stdout.decode("utf-8", errors="replace").splitlines():
+        for line in text_patch.splitlines():
             if line.startswith("@@"):
                 m = re.match(r"@@ -\S+ \+(\d+)", line)
                 lineno = int(m.group(1)) if m else 0
