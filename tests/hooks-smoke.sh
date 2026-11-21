@@ -1202,6 +1202,21 @@ git_f "$RO" commit -q -m "move rubric"
 run_hook "$VF" "$STOPF"
 assert_eq "g38: committed rename of REVIEW.md blocks" "$(dec)" "block"
 
+# g39: a non-file at an evidence path is never consumed, so it must not disable the loop guard
+ob_setup 39; py_lines 200 > "$RO/feature.py"; mkdir -p "/tmp/claude-codex-reviewed-${SIDO}"
+run_hook "$VF" "$STOPF"; S1="$(dec)"
+run_hook "$VF" "$STOPT"; S2="$OUT"
+run_hook "$VF" "$STOPT"; S3="$OUT"
+assert_eq "g39: directory at the marker path -> block, then flagged stops pass" "$S1/[$S2]/[$S3]" "block/[]/[]"
+rmdir "/tmp/claude-codex-reviewed-${SIDO}"
+
+# g40: a staged rename of a business file whose old name contains " -> " is still a business change
+ob_setup 40; py_lines 200 > "$RO/old -> component.py"; git_f "$RO" add -A; git_f "$RO" commit -q -m big
+rm -f "/tmp/claude-kit-baseline-${SIDO}"; run_hook "$SS" "{\"session_id\":\"${SIDO}\",\"cwd\":\"${RO}\"}"
+git_f "$RO" mv "old -> component.py" notes.txt
+run_hook "$VF" "$STOPF"
+assert_eq "g40: renaming a 200-line business file to notes.txt blocks" "$(dec)" "block"
+
 # ===========================================================================
 # H3 - classify-task.sh (explicit overrides + per-turn judgment digest)
 # ===========================================================================

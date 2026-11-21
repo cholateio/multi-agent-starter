@@ -106,7 +106,9 @@ OB_HEAD=$(git rev-parse --verify HEAD 2>/dev/null || echo "unborn")
 # to our block must be consumed against THIS tree now — left behind, it would
 # certify whatever tree the next stop sees (codex review 2026-11-21, test g37).
 kit_ownblock_begin "$OWNBLOCK_FILE"
-if [[ "$STOP_ACTIVE" == "true" && ! -e "$BYPASS_FLAG" && ! -e "$CODEX_MARKER" && ! -e "$SELF_MARKER" ]] \
+# -f, the same predicate the consumers below use: a non-file at an evidence
+# path is never consumed and must not disable the loop guard (test g39).
+if [[ "$STOP_ACTIVE" == "true" && ! -f "$BYPASS_FLAG" && ! -f "$CODEX_MARKER" && ! -f "$SELF_MARKER" ]] \
    && kit_ownblock_pass "$CURRENT_TREE" "$OB_HEAD"; then
     exit 0
 fi
@@ -131,8 +133,9 @@ fi
 # --- compute: this session's changed files ---------------------------------
 # Uncommitted (staged + unstaged + untracked; -uall so files inside brand-new
 # directories are listed individually). Porcelain v1 lines are "XY path";
-# strip the 3-char prefix. Renames are "XY old -> new"; keep BOTH paths — a
-# sensitive file renamed away must still classify by its old name (test g38).
+# strip the 3-char prefix. --no-renames: a rename is listed as a delete plus
+# an add, so a sensitive or business file renamed away still classifies by its
+# old name, and no "old -> new" line has to be parsed (tests g38, g40).
 # git C-quotes unusual paths: strip the outer quotes last so the extension
 # filter still matches.
 # SCAN_FAILED: an enumeration failure (corrupt real index, git error) must
@@ -141,7 +144,7 @@ fi
 # finding 2026-08-02, test g18). pipefail is set, so a git failure reaches
 # the assignment's exit status.
 SCAN_FAILED=0
-UNCOMMITTED=$(git status --porcelain -uall 2>/dev/null | sed -e 's/^...//' | awk '{ n = index($0, " -> "); if (n) { print substr($0, 1, n - 1); print substr($0, n + 4) } else print }' | sed -e 's/^"\(.*\)"$/\1/') \
+UNCOMMITTED=$(git status --porcelain -uall --no-renames 2>/dev/null | sed -e 's/^...//' -e 's/^"\(.*\)"$/\1/') \
     || SCAN_FAILED=1
 
 COMMITTED=""
