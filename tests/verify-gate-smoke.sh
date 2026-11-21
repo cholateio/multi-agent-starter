@@ -209,6 +209,19 @@ has "vg-card: ...recorded with card=false" "$(lastlog)" '"state":"green","mode":
 hook "$VG" "$(stopm "$CARDMSG")" KIT_VERIFY_GATE=enforce
 eq "vg-card: green checks and a card -> passes" "$OUT" ""
 has "vg-card: ...recorded with card=true" "$(lastlog)" '"card":true'
+# built from a file: a 300 KB --arg would exceed the argv limit, jq would fail, and the
+# hook would see EMPTY input and pass for the wrong reason (this test did, once)
+{ printf '%s\n' "$CARDMSG"; for i in $(seq 1 12000); do echo "line $i of tool output"; done; } > "$WORK/longmsg.txt"
+LONGIN="$(jq -cn --arg s "$SID" --arg c "$R" --rawfile m "$WORK/longmsg.txt" '{session_id:$s,cwd:$c,hook_event_name:"Stop",stop_hook_active:false,last_assistant_message:$m}')"
+[ "${#LONGIN}" -gt 250000 ] && pass "vg-card setup: the long Stop input was really built (${#LONGIN} chars)" || fail "vg-card setup: long input" "${#LONGIN} chars"
+N0="$(logn)"
+hook "$VG" "$LONGIN" KIT_VERIFY_GATE=enforce
+eq "vg-card: a valid card followed by ~300 KB of output still counts (no pipe truncation)" "$OUT" ""
+eq "vg-card: ...and the gate really judged it" "$(( $(logn) - N0 ))" "1"
+has "vg-card: ...as carrying a card" "$(lastlog)" '"card":true'
+hook "$VG" "$(stopm '驗收卡 mentioned in a sentence, not as a heading')" KIT_VERIFY_GATE=enforce
+eq "vg-card: the word without a heading is not a card" "$(dec)" "block"
+hook "$VG" "$(stopm "$CARDMSG")" KIT_VERIFY_GATE=enforce
 py_lines 3 >> "$R/app.py"
 hook "$VG" "$(stopm 'Tweaked it.')" KIT_VERIFY_GATE=enforce
 has "vg-card: stale checks and no card -> one block naming both" "$(reason)" "Run: kit verify; and this batch is past"

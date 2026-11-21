@@ -117,8 +117,10 @@ fi
 # text the Stop input carries; an input without that field asks for nothing.
 CARD=1
 if [[ "$SMALL" -eq 0 ]] && printf '%s' "$INPUT" | jq -e 'has("last_assistant_message")' >/dev/null 2>&1; then
-    printf '%s' "$INPUT" | jq -r '.last_assistant_message // ""' 2>/dev/null \
-        | grep -qE '^#{1,6}[[:space:]]*驗收卡' || CARD=0
+    # one jq process, no `| grep -q`: with pipefail, grep quitting at the first match
+    # on a long message kills jq (SIGPIPE) and a valid card would read as missing
+    printf '%s' "$INPUT" | jq -e '(.last_assistant_message // "") | tostring | test("(^|\n)#{1,6}[ \t]*驗收卡")' \
+        >/dev/null 2>&1 || CARD=0
 fi
 
 record "$STATE" "$SMALL" "$CARD"
