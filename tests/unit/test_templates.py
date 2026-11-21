@@ -309,6 +309,61 @@ class TestKitRepoDogfood(unittest.TestCase):
         self.assertIn("proj-a", text)          # the public-repo naming rule moved with the content
 
 
+class TestVerifyTemplates(Rendered):
+    """kit 5.2 (M4.3): the acceptance recipe, review focus and --ui variant."""
+
+    def test_verify_md_and_review_md_without_ui(self):
+        d = self.init()
+        v = (d / "docs" / "verify.md").read_text()
+        self.assertIn("kit.toml [verify]", v)
+        self.assertIn("## Start it", v)
+        self.assertNotIn("toHaveCount", v)
+        self.assertFalse((d / "docs" / "ui").exists())
+        tracked = subprocess.run(["git", "-C", str(d), "ls-files"], capture_output=True, text=True).stdout.split()
+        self.assertIn("docs/verify.md", tracked)
+        self.assertIn("REVIEW.md", tracked)
+
+    def test_review_md_is_project_additions_only(self):
+        r = (self.init() / "REVIEW.md").read_text()
+        self.assertIn("## Important", r)
+        self.assertIn("/kit:review", r)
+        self.assertLess(len(r.splitlines()), 20)
+
+    def test_ui_variant_adds_conventions_and_the_structure_check_example(self):
+        d = self.init(ui=True)
+        v = (d / "docs" / "verify.md").read_text()
+        for needle in ("toHaveCount", "parentElement", "[verify.slow]", "docs/ui/conventions.md"):
+            self.assertIn(needle, v)
+        c = (d / "docs" / "ui" / "conventions.md").read_text()
+        for head in ("## Components that already exist", "## Reference items", "## Structure markers", "## Do not"):
+            self.assertIn(head, c)
+        self.assertIn("[structure] markers", c)
+
+    def test_verify_kit_toml_template_is_valid_and_declares_nothing(self):
+        from cli import kittoml
+        d = self.init()
+        self.assertEqual(kittoml.validate_kit_toml(d / "kit.toml"), [])
+        cfg = kittoml.load_verify(d / "kit.toml")
+        self.assertEqual((cfg.status, cfg.fast, cfg.markers), ("absent", {}, []))
+        text = (d / "kit.toml").read_text()
+        self.assertIn("# [verify.fast]", text)
+        # uncommenting the examples must give a valid config
+        un = "\n".join(l[2:] if l.startswith("# [verify") or l.startswith("# [structure]") or
+                       l.startswith(("# lint", "# unit", "# e2e", "# markers")) else l for l in text.splitlines())
+        p = self.tmp / "uncommented.toml"
+        p.write_text(un + "\n")
+        cfg = kittoml.load_verify(p)
+        self.assertEqual((cfg.status, sorted(cfg.fast), sorted(cfg.slow), cfg.markers),
+                         ("valid", ["lint", "unit"], ["e2e"], ["<SidebarGroup\\b"]))
+
+    def test_verify_init_keeps_an_existing_recipe(self):
+        d = self.tmp / "keep"
+        (d / "docs").mkdir(parents=True)
+        (d / "docs" / "verify.md").write_text("mine\n")
+        self.init("keep", ui=True)
+        self.assertEqual((d / "docs" / "verify.md").read_text(), "mine\n")
+
+
 class TestTrackedDocs(Rendered):
     """P0-1: specs and ADRs are tracked docs; plans and docs/decisions stay local-only."""
     ci_step = TestRendered.ci_step

@@ -7,6 +7,14 @@ protected = [              # no-touch globs (repo-relative, `*` crosses `/`). Pr
   # one entry per line, no inline comments on entry lines — a bash hook parses this block
 {{PROTECTED}}]
 
+# [verify.fast]                          # checks that take seconds; `kit verify` runs them, the Stop gate asks for a fresh run
+# lint = "npm run lint"                  # name = "command", run from the repo root, exit 0 = pass
+# unit = "npm test"                      # `kit verify --suggest` prints a starting point
+# [verify.slow]                          # checks that take minutes; `kit verify --all` and CI
+# e2e = "npx playwright test"
+# [structure]
+# markers = ['<SidebarGroup\b']          # project components that create structure; `kit delta` counts them
+
 # [privacy]                              # per-repo guard/audit exceptions (diff-visible)
 # allow_paths = ["docs/media/*"]         # skip R3–R7 for these paths (never R1/R2)
 # allow_literals = ["owner-cloud-uid"]   # names from privacy.local.toml [[literal]].name — never values

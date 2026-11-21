@@ -1,4 +1,4 @@
-"""kit init <dir> [--private] [--license MIT|CC-BY-4.0|none] [--lang en|zh-TW]
+"""kit init <dir> [--private] [--ui] [--license MIT|CC-BY-4.0|none] [--lang en|zh-TW]
 
 Lays down the v5 project skeleton, never clobbering an existing file; a fresh
 (non-git) directory gets `git init -b main` + one bootstrap commit. Templates
@@ -105,6 +105,19 @@ def run(args) -> int:
     from_template("README.private.md" if args.private else "README.public.md", "README.md",
                   {"{{LICENSE_LINE}}": license_line})
     from_template("DEVELOPMENT.md", "docs/DEVELOPMENT.md")
+    # v5.2: the human acceptance recipe, the project's review focus, and (--ui) the UI conventions
+    ui = bool(getattr(args, "ui", False))
+    verify_md = root / "docs" / "verify.md"
+    if verify_md.exists():
+        log("skip", "docs/verify.md (exists)")
+    elif (tpl / "verify.md").is_file():
+        text = (tpl / "verify.md").read_text(encoding="utf-8")
+        if ui and (tpl / "verify.ui.md").is_file():
+            text += (tpl / "verify.ui.md").read_text(encoding="utf-8")
+        _write_new(verify_md, text, lambda s, w: log(s, w.replace(str(root) + "/", "")))
+    from_template("REVIEW.md", "REVIEW.md")
+    if ui:
+        from_template("ui-conventions.md", "docs/ui/conventions.md")
     if args.license != "none":
         owner = args.owner or gitutil.config_get(root, "user.name") or "the authors"
         from_template(f"LICENSE.{args.license}", "LICENSE",
@@ -138,5 +151,7 @@ def run(args) -> int:
     print()
     print(f"bootstrap prompt (paste into `claude` started in {root}):")
     print()
-    print("  " + BOOTSTRAP_PROMPT.format(recipe=tpl / ("README.private.md" if args.private else "README.public.md")))
+    print("  " + BOOTSTRAP_PROMPT.format(recipe=tpl / ("README.private.md" if args.private else "README.public.md"))
+          + " Then run `kit verify --suggest`, put the project's lint / type / test commands into kit.toml "
+          "[verify], and fill docs/verify.md" + (" and docs/ui/conventions.md" if ui else "") + ".")
     return 0

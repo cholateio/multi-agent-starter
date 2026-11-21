@@ -58,6 +58,24 @@ for d in plugin/skills/*/; do
   if [ "$got" = "$n" ]; then pass "pv7: skill $n name matches dir"; else fail "pv7: skill $n" "name=[$got]"; fi
 done
 
+# P0-3 (kit 5.2): always-on delivery rules, the lesson Check field, the 驗收卡 in /kit:verify
+hasf3() { if grep -qF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "missing [$3] in $2"; fi; }
+KW=plugin/rules/kit-workflow.md
+for needle in "## 交付紀律" "**Spec 與決策**" "**不擅自新增結構**" "**驗收卡**" "/kit:verify" "kit delta" "needs_human"; do
+  hasf3 "P0-3: kit-workflow carries $needle" "$KW" "$needle"; done
+hasf3 "P0-3: lessons format has a Check line" plugin/rules/kit-evolution.md "- Check:"
+hasf3 "P0-3: subagent digest carries the structure rule" plugin/rules/subagent-digest.md "不擅自新增結構"
+VS=plugin/skills/verify/SKILL.md
+ORDER="$(grep -n -E '^### (驗收條件|我的假設|結構性變更|未完成項目)$' "$VS" | cut -d: -f2 | tr '\n' '|')"
+[ "$ORDER" = "### 驗收條件|### 我的假設|### 結構性變更|### 未完成項目|" ] \
+  && pass "P0-3: 驗收卡 has its four sections in order" || fail "P0-3: 驗收卡 sections" "$ORDER"
+for needle in "kit verify --all" "kit delta" "KIT_VERIFY green" "kit verify --suggest" "not-checkable"; do
+  hasf3 "P0-3: /kit:verify mentions $needle" "$VS" "$needle"; done
+hasf3 "P0-3: /kit:ui-conventions tells you to ask before adding structure" plugin/skills/ui-conventions/SKILL.md "結構一律先問"
+[ -f plugin/skills/verify/examples/structure.spec.ts ] && pass "P0-3: structure assertion example ships with the skill" || fail "P0-3: structure example" "missing"
+hasf3 "P0-3: dispatch implementation template asks for kit delta" plugin/skills/dispatch/SKILL.md "kit delta"
+hasf3 "P0-3: judgment R2 points at the 驗收卡" plugin/skills/judgment/SKILL.md "R2.6"
+
 # P0-4 (kit 5.2): the reviewer gets a brief + rubric, and the brief never rides a command line
 hasf() { if grep -qF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "missing [$3] in $2"; fi; }
 RS=plugin/skills/review/SKILL.md

@@ -45,6 +45,7 @@ description: 卡關、想宣告完成、猶豫要不要問 user、被 review 打
 - [ ] R2.3 AC 逐條對照，每條寫「達成/未達成 + 證據位置」。
 - [ ] R2.4 diff 裡沒有殘留 TODO / placeholder / 註解掉的舊碼。
 - [ ] R2.5 改動範圍與任務相符（沒有夾帶任務外的「順手修」）。
+- [ ] R2.6 動過檔案的任務以驗收卡結尾（格式與 `kit verify`／`kit delta` 的用法見 `/kit:verify`）。
 
 【正例】「完成。`src/auth/token.py:41-67` 新增 refresh 邏輯；
 `pytest tests/test_token.py -q` 輸出：`14 passed in 2.1s`（原文貼上）；

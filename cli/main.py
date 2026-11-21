@@ -41,6 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("init", help=SUBCOMMANDS["init"][1])
     s.add_argument("dir")
     s.add_argument("--private", action="store_true")
+    s.add_argument("--ui", action="store_true", help="front-end project: also lay down docs/ui/conventions.md "
+                   "and a UI structure-check example")
     s.add_argument("--license", choices=["MIT", "CC-BY-4.0", "none"], default="MIT")
     s.add_argument("--lang", choices=["en", "zh-TW"], default="en")
     s.add_argument("--owner", default=None, help="LICENSE copyright holder (default: git user.name)")

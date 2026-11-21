@@ -34,3 +34,6 @@
 - `docs/specs/` — requirements and design decisions
 - `docs/adr/` — decisions that are hard to reverse, one file each (tracked, like specs)
 - `docs/DEVELOPMENT.md` — restart, commands, environment variables, deploy, gotchas
+- `docs/verify.md` — how a person checks the result; the machine-run checks are `kit.toml [verify]`
+- `REVIEW.md` — what a reviewer must block in this project
+- `[docs/ui/conventions.md]` — existing components, reference items, what not to add (UI projects)
