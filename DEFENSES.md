@@ -202,7 +202,9 @@ claude 啟動時的環境)。
   結構標記數量變化(`<h1`–`<h6`、landmark、`role`,加上 `kit.toml [structure] markers`)、被碰的裁判(既有測試被改
   或刪、snapshot、lint/型別/CI/`kit.toml`/`REVIEW.md`、manifest 裡的 scripts 與工具設定)、新增的抑制標記
   (`eslint-disable`、`@ts-ignore`、`# noqa`、`.skip` 等,附檔案與行號)、依賴變化。**只報告、不阻擋。**
-  `/kit:review` 用 Write 工具把 owner 的原話、spec、驗收條件寫成 brief 檔,由 kit-owned 的
+  **brief 是有條件的**:有 spec、`kit delta` 的結構/裁判/抑制標記/依賴任一段非空、或批次碰到 UI 檔、`REVIEW.md`、
+  `kit.toml` 時才走這條路;其餘批次仍走 codex 原生 review(它不收自訂文字),reviewer 只看得到 diff,沒有
+  owner 的原話與驗收條件。走 brief 時,`/kit:review` 用 Write 工具把 owner 的原話、spec、驗收條件寫成 brief 檔,由 kit-owned 的
   `codex-brief-review.sh` 以單一 argv 交給 codex(repo 可控文字進雙引號會被 shell 執行,所以不讓模型拼指令),
   並附上 `kit delta` 與 `REVIEW.md` 自已認證樹以來的 diff;裁判 diff 與指示永不截斷,裝不下就整個不送。
   **誠實條款**:(1) 靜態比對看不到資料驅動的結構(在設定陣列裡多一個分組)與純 CSS 的版面變化——rubric 要求

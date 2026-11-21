@@ -61,7 +61,7 @@ kit delta                # computed change list: new files and structure, touche
 
 在 `kit.toml` 宣告專案自己的檢查：`[verify.fast]` 放秒級的（lint、型別、unit test），`[verify.slow]` 放分鐘級的（e2e）。`kit verify` 執行它們，並記下「是在哪一棵工作樹上跑的」。Stop 時 verify gate 只比對這筆紀錄與目前的工作樹，自己不跑檢查：預設是 `observe`（只記錄，並在下一個 prompt 提醒一次）；在 `~/.config/kit/config.toml` 寫 `verify_gate = "enforce"` 才會攔，而且同一個狀態只攔一次。小改動（review gate 的小改門檻內）兩種模式都不提醒。沒宣告 `[verify]` 的專案完全不受影響。
 
-`kit delta` 把「這批改動多了什麼」算出來，而不是讓 AI 自己申報：新增的檔案、UI 檔的標題與區塊數量變化、被改的既有測試、新增的 `eslint-disable` 這類標記、新依賴。它是報告，不會攔。動過檔案的任務以驗收卡結尾（`/kit:verify`）：檢查結果、假設、`kit delta` 的輸出、未完成項目。`/kit:review` 會把你的原話、spec 與這份清單一起交給 reviewer。
+`kit delta` 把「這批改動多了什麼」算出來，而不是讓 AI 自己申報：新增的檔案、UI 檔的標題與區塊數量變化、被改的既有測試、新增的 `eslint-disable` 這類標記、新依賴。它是報告，不會攔。動過檔案的任務以驗收卡結尾（`/kit:verify`）：檢查結果、假設、`kit delta` 的輸出、未完成項目。有 spec、這份清單有內容（結構、被碰的測試、抑制標記、依賴），或改動碰到 UI 檔、`REVIEW.md`、`kit.toml` 時，`/kit:review` 會把你的原話、spec 與這份清單一起交給 reviewer；其餘的一般改動仍走 codex 原生的 review，reviewer 只看得到 diff。
 
 `docs/specs/`（需求與計畫）和 `docs/adr/`（難以回頭的決定）會進版控；`docs/plans/` 與 `docs/decisions/` 只留在本機。
 

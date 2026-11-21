@@ -328,6 +328,11 @@ class TestVerifyTemplates(Rendered):
         self.assertIn("## Important", r)
         self.assertIn("/kit:review", r)
         self.assertLess(len(r.splitlines()), 20)
+        # untouched, the scaffold must add NOTHING to the rubric: no live placeholder bullets
+        import re as _re
+        live = _re.sub(r"<!--.*?-->", "", r, flags=_re.S)
+        self.assertEqual([l for l in live.splitlines() if l.strip().startswith("-")], [])
+        self.assertNotIn("[", live)
 
     def test_ui_variant_adds_conventions_and_the_structure_check_example(self):
         d = self.init(ui=True)

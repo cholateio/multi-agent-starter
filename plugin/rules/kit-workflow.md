@@ -64,7 +64,8 @@ skip brainstorming, still derive a codebase-aware plan, still review the spec
 - **Spec 與決策**：改功能前讀 `docs/specs/` 的 spec 與決策表。與「有依據」的決定衝突→停下說明，不自行推翻；
   「隨意可改」可直接調，但更新決策表。新決定寫回決策表（理由強度／可逆性／來源）；one-way door 另開 `docs/adr/`。
 - **不擅自新增結構**：沿用最相近的既有元件與參照項。需求沒明列的頁面／元件／分組／標題／layout 容器／
-  公開 API／schema／依賴，先列為假設並取得確認。`kit delta` 會把它們列進驗收卡（UI：`/kit:ui-conventions`）。
+  公開 API／schema／依賴，先列為假設並取得確認。`kit delta` 只算得出新檔案、UI 結構標記與依賴——
+  公開 API 與 schema 的變動要自己寫進驗收卡（UI：`/kit:ui-conventions`）。
 - **驗收卡**：動過檔案的任務，宣告完成前跑 `/kit:verify`——`kit verify` 與 `kit delta` 的輸出原樣進驗收卡；
   紅燈不得宣告完成；同一失敗連 3 輪未解→停，標 `needs_human`。
 
