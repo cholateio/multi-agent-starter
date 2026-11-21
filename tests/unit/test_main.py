@@ -22,9 +22,9 @@ class TestMain(IsolatedTestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main([]), 2)
 
-    def test_help_lists_seven_subcommands(self):
+    def test_help_lists_every_subcommand(self):
         self.assertEqual(sorted(SUBCOMMANDS),
-                         sorted(["setup", "doctor", "init", "migrate", "audit", "guard", "update"]))
+                         sorted(["setup", "doctor", "init", "migrate", "audit", "guard", "update", "verify"]))
         out = subprocess.run([str(KIT_ROOT / "bin" / "kit"), "--help"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0)
         for s in SUBCOMMANDS:

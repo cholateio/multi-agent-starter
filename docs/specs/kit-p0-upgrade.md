@@ -556,7 +556,8 @@ RED 收據來源：「不擅自新增結構」是 owner 2026-11-20 回報的真�
 ## 實作規則（owner 指定）
 
 - 在 worktree 裡進行。每完成一條就跑驗證，指令、exit code、輸出原樣印出。
-- 不得修改既有測試來讓檢查通過（兩個例外，皆經 owner 同意：h2j，見 D-10；`setup-smoke.sh` s12，見 M1.8）。
+- 不得修改既有測試來讓檢查通過（三個例外，皆經 owner 同意：h2j，見 D-10；`setup-smoke.sh` s12，見 M1.8；
+  `test_main.py` 寫死的子指令清單加上 `verify`，owner 2026-11-21 授權）。
 - 同一個失敗連續 3 輪沒解決就停，標 `needs_human`。
 - 除非遇到 one-way door，核准後不再停下來問。
 - 結束時輸出驗收卡，然後推播。
