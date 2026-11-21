@@ -395,7 +395,7 @@ fi
 
 SETTLEMENTS=$(cat <<EOF
 Settle this batch with ONE of:
-1. Review now: run /kit:review (it records the evidence marker this gate accepts). Do NOT write the marker without running the review — markers and skips are audit records (skiplog), cross-checked against session telemetry.
+1. Review now: run /kit:review (it hands the reviewer your request, the spec and the computed kit delta, and records the evidence marker this gate accepts). Do NOT write the marker without running the review — markers and skips are audit records (skiplog), cross-checked against session telemetry.
 2. Defer (feature mid-flight, a review NOW would re-review churn): run
    echo "deferred-by=model reason=<one line: why mid-flight>" > ${DEFER_FILE}
    The gate stays quiet until the batch grows another ${SMALL_MAX_LINES} lines, then asks again. Sensitive batches cannot defer. Settle every defer (review or skip) before declaring the task done. Inside a /goal or other self-continuing loop, defer while it is mid-flight and run the review once the goal's checks pass.

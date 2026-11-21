@@ -58,6 +58,27 @@ for d in plugin/skills/*/; do
   if [ "$got" = "$n" ]; then pass "pv7: skill $n name matches dir"; else fail "pv7: skill $n" "name=[$got]"; fi
 done
 
+# P0-4 (kit 5.2): the reviewer gets a brief + rubric, and the brief never rides a command line
+hasf() { if grep -qF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "missing [$3] in $2"; fi; }
+RS=plugin/skills/review/SKILL.md
+for field in "Request:" "Spec:" "Acceptance criteria:" "Notes:"; do hasf "P0-4: review skill brief field $field" "$RS" "$field"; done
+hasf "P0-4: review skill uses the helper" "$RS" "codex-brief-review.sh"
+hasf "P0-4: review skill forbids inlining the brief" "$RS" "NEVER put the brief's text on a command line"
+hasf "P0-4: solo path uses --print" "$RS" "--print"
+RB=plugin/skills/review/REVIEW.md
+[ "$(grep -n -E '^[0-9]\. \*\*' "$RB" | sed -n '1p')" = "$(grep -n -F '1. **擅自新增結構**' "$RB")" ] && [ -n "$(grep -n -F '1. **擅自新增結構**' "$RB")" ] \
+  && pass "P0-4: rubric Important #1 is unrequested structure" || fail "P0-4: rubric Important #1 is unrequested structure" "$(grep -n -E '^[0-9]\. \*\*' "$RB" | head -2)"
+hasf "P0-4: rubric Important #2 is touched judges" "$RB" "2. **改裁判**"
+[ "$(grep -n -F '## Important' "$RB" | cut -d: -f1)" -lt "$(grep -n -F '## Nit' "$RB" | cut -d: -f1)" ] \
+  && pass "P0-4: rubric lists Important before Nit" || fail "P0-4: rubric order" "Important/Nit"
+SR=plugin/agents/solo-reviewer.md
+hasf "P0-4: solo-reviewer reads the rubric" "$SR" "skills/review/REVIEW.md"
+hasf "P0-4: solo-reviewer hunts unrequested structure" "$SR" "structure nobody asked for"
+hasf "P0-4: solo-reviewer hunts touched judges" "$SR" "touched"
+[ -f plugin/skills/review/codex-brief-review.sh ] && bash -n plugin/skills/review/codex-brief-review.sh \
+  && pass "P0-4: helper exists and parses" || fail "P0-4: helper exists and parses" "missing or syntax error"
+hasf "P0-4: gate block message mentions the brief" plugin/hooks/verify-final-review.sh "computed kit delta"
+
 echo
 echo "passed $PASS_COUNT, failed $FAIL_COUNT"
 [ "$FAIL_COUNT" -eq 0 ] || exit 1

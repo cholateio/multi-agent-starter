@@ -22,8 +22,41 @@ re-block.
    paths in KIT_CONTEXT. The session-start KIT_CONTEXT block announces the
    profile and this session's exact marker paths.
 
-2. **Run the review**:
-   - **full** → run the codex companion script directly with Bash. Do NOT
+2. **Write the review brief** (v5.2) with the Write tool, to
+   `.claude/kit-review-brief.md` in the project (gitignored, so it stays out
+   of the reviewed diff). Exactly these four fields — name files, do not paste
+   them:
+
+   ```text
+   Request: <what the owner asked for, in their words>
+   Spec: <path(s) under docs/specs/, or none>
+   Acceptance criteria: <the list, or none stated>
+   Notes: <anything the reviewer must know; optional>
+   ```
+
+   NEVER put the brief's text on a command line. It quotes the owner and
+   names repo-controlled files; inside a double-quoted shell argument its
+   backticks and `$(...)` would be executed. The helper below reads the file.
+
+   The helper appends what the implementer does NOT get to declare: the
+   `kit delta` change list, and the diff of the root `REVIEW.md` since the
+   gate's certified baseline. The rubric it applies is `REVIEW.md` next to
+   this file (kit default) plus the project's root `REVIEW.md` if present.
+
+3. **Run the review**:
+   - **full, brief path** — when ANY of these holds: a spec exists; `kit
+     delta` shows anything under structure, judges, suppressions or
+     dependencies; the batch touches UI files (tsx / jsx / vue / svelte /
+     astro / html / css); the batch touches `REVIEW.md` or `kit.toml`:
+
+     ```bash
+     bash "<plugin root>/skills/review/codex-brief-review.sh" .claude/kit-review-brief.md
+     ```
+
+     (`<plugin root>` is in KIT_CONTEXT.) It runs codex's
+     `adversarial-review` — the only codex review entry that accepts
+     instructions. Exit 3 = reviewer unavailable, see below.
+   - **full, plain path** — none of the above holds → run the codex companion script directly with Bash. Do NOT
      try to invoke `/codex:review` or `/codex:adversarial-review` via the
      Skill tool: both carry `disable-model-invocation: true`, so the call
      fails with "cannot be used with Skill tool" and the model ends up
@@ -52,15 +85,17 @@ re-block.
      substitute a Claude self-review, and do not fall back to
      `codex:codex-rescue`: rescue is the write-capable fix path, not the
      reviewer, and it bypasses the native reviewer's git scoping.
-   - **solo** → spawn the `solo-reviewer` subagent on the diff, and disclose
+   - **solo** → run the helper with `--print` and give its output to the
+     `solo-reviewer` subagent as the brief (it reads the rubric files itself),
+     spawn it on the diff, and disclose
      the isolation downgrade to the user (kit-workflow is canonical on the
      wording; never silently).
 
-3. **Handle findings before claiming done**: fix or explicitly defer each
+4. **Handle findings before claiming done**: fix or explicitly defer each
    finding and report the outcome to the user. Never silently absorb
    findings.
 
-4. **Write the evidence marker** so the Stop gate records the review. Exact
+5. **Write the evidence marker** so the Stop gate records the review. Exact
    paths are in KIT_CONTEXT (session start). One line, no more:
    - full:
      `echo "reviewed-by=codex verdict=<approve|with-fixes> scope=\"<one line: what was reviewed>\" date=<YYYY-MM-DD>" > /tmp/claude-codex-reviewed-<session_id>`
