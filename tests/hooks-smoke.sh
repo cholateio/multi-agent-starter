@@ -1178,6 +1178,30 @@ ob_setup 35; mkdir -p "$RO/pkg"; echo "# nested" > "$RO/pkg/REVIEW.md"
 run_hook "$VF" "$STOPF"
 assert_eq "g35: a non-root REVIEW.md is not sensitive" "$OUT" ""
 
+# g37: review evidence written in answer to our block is consumed on the very
+# next (flagged) stop, against THAT tree — it must not linger and certify a later one
+ob_setup 37; py_lines 200 > "$RO/feature.py"
+run_hook "$VF" "$STOPF"
+assert_eq "g37 setup: tree A blocks" "$(dec)" "block"
+valid_marker "/tmp/claude-codex-reviewed-${SIDO}" codex
+run_hook "$VF" "$STOPT"
+assert_eq "g37: flagged stop with a marker passes" "$OUT" ""
+assert_file_absent "g37: ...and consumes the marker now" "/tmp/claude-codex-reviewed-${SIDO}"
+py_lines 200 > "$RO/later.py"
+run_hook "$VF" "$STOPT"
+assert_eq "g37: tree B (edited after the review) is not certified by A's marker" "$(dec)" "block"
+
+# g38: renaming the root REVIEW.md away is still a sensitive change (staged and committed)
+ob_setup 38; echo "# rubric" > "$RO/REVIEW.md"; git_f "$RO" add REVIEW.md; git_f "$RO" commit -q -m rubric
+rm -f "/tmp/claude-kit-baseline-${SIDO}"; run_hook "$SS" "{\"session_id\":\"${SIDO}\",\"cwd\":\"${RO}\"}"
+mkdir -p "$RO/pkg"; git_f "$RO" mv REVIEW.md pkg/REVIEW.md
+run_hook "$VF" "$STOPF"
+assert_eq "g38: staged rename of REVIEW.md blocks" "$(dec)" "block"
+assert_contains "g38: ...and names the old path" "$(printf '%s' "$OUT" | jq -r '.reason // ""')" "- REVIEW.md"
+git_f "$RO" commit -q -m "move rubric"
+run_hook "$VF" "$STOPF"
+assert_eq "g38: committed rename of REVIEW.md blocks" "$(dec)" "block"
+
 # ===========================================================================
 # H3 - classify-task.sh (explicit overrides + per-turn judgment digest)
 # ===========================================================================

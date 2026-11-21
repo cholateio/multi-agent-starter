@@ -102,8 +102,12 @@ OB_HEAD=$(git rev-parse --verify HEAD 2>/dev/null || echo "unborn")
 # Loop guard (lib.sh, own-block record): a flagged stop passes only when it is
 # this gate's own continuation. Deliberately no baseline advance — it breaks
 # the loop, it does not certify anything.
+# Not when review evidence is waiting: a marker / skip flag written in answer
+# to our block must be consumed against THIS tree now — left behind, it would
+# certify whatever tree the next stop sees (codex review 2026-11-21, test g37).
 kit_ownblock_begin "$OWNBLOCK_FILE"
-if [[ "$STOP_ACTIVE" == "true" ]] && kit_ownblock_pass "$CURRENT_TREE" "$OB_HEAD"; then
+if [[ "$STOP_ACTIVE" == "true" && ! -e "$BYPASS_FLAG" && ! -e "$CODEX_MARKER" && ! -e "$SELF_MARKER" ]] \
+   && kit_ownblock_pass "$CURRENT_TREE" "$OB_HEAD"; then
     exit 0
 fi
 
@@ -127,7 +131,8 @@ fi
 # --- compute: this session's changed files ---------------------------------
 # Uncommitted (staged + unstaged + untracked; -uall so files inside brand-new
 # directories are listed individually). Porcelain v1 lines are "XY path";
-# strip the 3-char prefix. Renames are "XY old -> new"; keep the new path.
+# strip the 3-char prefix. Renames are "XY old -> new"; keep BOTH paths — a
+# sensitive file renamed away must still classify by its old name (test g38).
 # git C-quotes unusual paths: strip the outer quotes last so the extension
 # filter still matches.
 # SCAN_FAILED: an enumeration failure (corrupt real index, git error) must
@@ -136,7 +141,7 @@ fi
 # finding 2026-08-02, test g18). pipefail is set, so a git failure reaches
 # the assignment's exit status.
 SCAN_FAILED=0
-UNCOMMITTED=$(git status --porcelain -uall 2>/dev/null | sed -e 's/^...//' -e 's/^.* -> //' -e 's/^"\(.*\)"$/\1/') \
+UNCOMMITTED=$(git status --porcelain -uall 2>/dev/null | sed -e 's/^...//' | awk '{ n = index($0, " -> "); if (n) { print substr($0, 1, n - 1); print substr($0, n + 4) } else print }' | sed -e 's/^"\(.*\)"$/\1/') \
     || SCAN_FAILED=1
 
 COMMITTED=""
@@ -148,7 +153,7 @@ if [[ -f "$BASELINE_FILE" ]] && git rev-parse --verify HEAD >/dev/null 2>&1; the
        && ! git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null 2>&1; then
         BASE="$EMPTY_TREE"
     fi
-    COMMITTED=$(git diff --name-only "$BASE" HEAD 2>/dev/null | sed -e 's/^"\(.*\)"$/\1/') \
+    COMMITTED=$(git diff --no-renames --name-only "$BASE" HEAD 2>/dev/null | sed -e 's/^"\(.*\)"$/\1/') \
         || SCAN_FAILED=1
 fi
 
@@ -324,7 +329,7 @@ fi
 
 # Nothing business-bearing (and nothing sensitive — those were folded into
 # BUSINESS_FILES above) -> nothing to enforce
-if [[ -z "$BUSINESS_FILES" && "$SCAN_FAILED" -eq 0 ]]; then
+if [[ -z "$BUSINESS_FILES" && "$SCAN_FAILED" -eq 0 && "$SENSITIVE_HIT" -eq 0 ]]; then
     advance_baseline
     exit 0
 fi
