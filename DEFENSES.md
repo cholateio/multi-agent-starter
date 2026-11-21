@@ -197,6 +197,18 @@ claude 啟動時的環境)。
   (3) 章是 `~/.local/state/kit/verify/` 下的檔案,持 Bash 的模型可偽造,同 §四 #7。(4) 小改動在停下時不會被
   要求跑檢查,要到交付時才跑。(5) 預設是 observe:沒有專案宣告檢查、或沒人把模式改成 enforce,它就只是紀錄。
   (6) 只對 Claude Code 的 session 生效;其他 agent 可以手動跑 `kit verify`,但沒有東西要求它跑。
+- **`kit delta` 與 review brief**(v5.2)——驗收卡的「結構性變更」與交給 reviewer 的變更清單由工具從 diff 算出,
+  不由實作者申報。比較的是「session 的已認證樹 → 具體化的工作樹」(含未追蹤檔)。五段:檔案增刪改名、UI 檔的
+  結構標記數量變化(`<h1`–`<h6`、landmark、`role`,加上 `kit.toml [structure] markers`)、被碰的裁判(既有測試被改
+  或刪、snapshot、lint/型別/CI/`kit.toml`/`REVIEW.md`、manifest 裡的 scripts 與工具設定)、新增的抑制標記
+  (`eslint-disable`、`@ts-ignore`、`# noqa`、`.skip` 等,附檔案與行號)、依賴變化。**只報告、不阻擋。**
+  `/kit:review` 用 Write 工具把 owner 的原話、spec、驗收條件寫成 brief 檔,由 kit-owned 的
+  `codex-brief-review.sh` 以單一 argv 交給 codex(repo 可控文字進雙引號會被 shell 執行,所以不讓模型拼指令),
+  並附上 `kit delta` 與 `REVIEW.md` 自已認證樹以來的 diff;裁判 diff 與指示永不截斷,裝不下就整個不送。
+  **誠實條款**:(1) 靜態比對看不到資料驅動的結構(在設定陣列裡多一個分組)與純 CSS 的版面變化——rubric 要求
+  reviewer 仍要讀 diff,專案可以用結構斷言補(`/kit:verify` 附範例)。(2) 標記計數是啟發式,合理需求也會新增
+  標題;它的用途是讓人一眼看到「多了什麼」。(3) 抑制標記的掃描有上限(每檔 2 MB、整次 20 MB、400 檔),
+  超過的檔案會標「未掃描」,不會默默當成乾淨。(4) 沒帶 session id 時基準退回 `HEAD`,brief 會明寫。
 - **Marker 證據化 = 逃生門加價**——v3.5 的 block 訊息**親手把 `touch <marker>`
   遞給模型**,假性完成的最短路徑是 harness 自己鋪的。v4.0 起 marker 第一行
   必須是 `reviewed-by=` 證據行(由 `/kit-review` 真跑完 review 後寫入);

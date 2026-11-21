@@ -41,6 +41,7 @@ To install the plugin from GitHub instead of the local checkout, run `claude plu
 ```bash
 kit init ~/projects/my-thing              # new project: AGENTS.md, CLAUDE.md, kit.toml, README, LICENSE, .gitignore
 kit init ~/projects/my-thing --private    # non-public repository: private README, no public-only checks
+kit init ~/projects/my-thing --ui         # front-end project: adds docs/ui/conventions.md and a UI structure check example
 kit migrate ~/projects/old-v4-project     # dry-run; add --apply --commit to migrate a v4 project
 cd ~/projects/my-thing && claude
 ```
@@ -48,6 +49,21 @@ cd ~/projects/my-thing && claude
 `kit init` prints one bootstrap prompt; paste it into Claude to fill in the placeholders. `kit.toml` is the activation marker and holds the repo's visibility, license and protected paths (zones the AI may not edit without your confirmation). Existing files are never overwritten.
 
 Day to day you describe a task and approve the plan. Add a modifier to override sizing: `直接做` (just do it), `走完整流程` (full flow), or `請質疑這個設計` (challenge the design). Run `/kit:review` to pass the Stop gate, or `/kit:skip-review` to skip it with an audit trail. Do not enable `/codex:setup --enable-review-gate`; the kit's own gate does the same job without looping.
+
+### Checks, the change list and the acceptance card
+
+```bash
+kit verify --suggest     # print a starting [verify] block from package.json / pyproject.toml (writes nothing)
+kit verify               # run the fast checks declared in kit.toml and record which tree they ran on
+kit verify --all         # fast, then slow
+kit delta                # computed change list: new files and structure, touched tests, suppressions, dependencies
+```
+
+Declare the project's own checks in `kit.toml`: `[verify.fast]` for the ones that take seconds (lint, types, unit tests), `[verify.slow]` for the ones that take minutes (end-to-end). `kit verify` runs them and records which working tree they ran on. At Stop, the verify gate only compares that record with the current tree; it never runs a check itself. The default mode is `observe` (it records, and reminds once on the next prompt); set `verify_gate = "enforce"` in `~/.config/kit/config.toml` to make it block, once per state. Small changes (inside the review gate's small-change threshold) are never nagged in either mode. A project that declares no `[verify]` is not affected at all.
+
+`kit delta` computes what a batch added instead of letting the AI declare it: new files, heading and section counts in UI files, existing tests that were changed, added markers such as `eslint-disable`, new dependencies. It is a report and never blocks. A task that changed files ends with an acceptance card (`/kit:verify`): check results, assumptions, the `kit delta` output, unfinished items. `/kit:review` hands the reviewer your request, the spec and this list.
+
+`docs/specs/` (requirements and plans) and `docs/adr/` (decisions that are hard to reverse) are tracked; `docs/plans/` and `docs/decisions/` stay on your machine.
 
 ## Guard and audit
 

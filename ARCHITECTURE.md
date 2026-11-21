@@ -246,6 +246,31 @@ kit repo 自己的衛生（Phase 6）：HEAD 對陌生人乾淨——私人專�
 教訓:**別的元件也會設同一個旗標。** 旗標的語意是「有 Stop hook 讓回合續跑」,不是「你剛攔過」;把共用訊號
 當成自己的狀態,在只有一支 Stop hook 的世界裡看不出問題。
 
+### v5.2：確定性驗證層
+
+觸發是 owner 對 5.2 第一版計畫的一句話：「驗證方面我不放心」。那一版對「AI 擅自新增 UI 結構」的解法是一條
+常駐規則、一個 skill、一份 reviewer rubric——全是 prose，唯一確定性的部分只是文件裡的範例。kit 的 hook 層
+早就信「能物理偵測的不靠 rules」，卻沒把這條延伸到專案的程式碼：本機 21 個專案裡，有 ESLint 設定的 4 個
+沒有任何一個被自動執行。外部收據是 Lauren Tan〈All Code Is Slop (Except Mine)〉（2026-11-14）：每次糾正
+agent，就把它變成確定性檢查，而不是在 AGENTS.md 多寫一行。
+
+三個新元件，一個原則——**模型申報的，改成工具算**：
+
+1. **`kit verify` 與 verify gate**。專案在 `kit.toml [verify]` 宣告檢查；`kit verify` 執行並記下它跑在哪一棵
+   工作樹上；Stop 時 `verify-gate.sh` 只比對那棵樹與現在的樹。這是 kit-judgment 第 3、4 條的物理版。預設
+   observe，小改動不提醒，量不到就放行——它是新鮮度提醒，fail-closed 的仍是 review gate。
+2. **`kit delta`**。從 diff 算出新增的檔案與結構標記、被碰的裁判（既有測試、snapshot、檢查設定）、新增的
+   抑制標記、依賴變化。驗收卡的「結構性變更」與 reviewer 的 brief 都用它，不再由實作者申報。報告，不阻擋。
+3. **review brief**。`/kit:review` 把 owner 的原話、spec、驗收條件寫成檔案，由 helper 連同 `kit delta` 與
+   `REVIEW.md` 的 baseline diff 交給 reviewer；內容永不經過 shell 解析。
+
+兩個刻意的例外：verify gate 呼叫 Python（偏離 v5 D15，理由見 DEFENSES）；常駐 prose 只加三行，「不改裁判」
+交給 `kit delta` 與敏感路徑，不佔常駐層。
+
+教訓：**計畫審與程式審各自抓到對方看不到的東西。** 計畫審五輪 12 條都是設計層的洞（章被 slow 蓋掉、
+TOML 等價寫法、文件白名單）；程式審抓到的是實作層的（prepare/test/cleanup 的假綠、PID 重用、review 證據
+殘留）。`kit verify` 第一次跑自己，就抓到新 hook 沒有執行權限、以及一條把子指令清單寫死的測試。
+
 ## 三、角色設計
 
 ### 三方分工

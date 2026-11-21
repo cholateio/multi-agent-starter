@@ -41,6 +41,7 @@ Hooks 和 rules 只在含有 `kit.toml` 的資料夾裡啟用，所以 plugin �
 ```bash
 kit init ~/projects/my-thing              # new project: AGENTS.md, CLAUDE.md, kit.toml, README, LICENSE, .gitignore
 kit init ~/projects/my-thing --private    # non-public repository: private README, no public-only checks
+kit init ~/projects/my-thing --ui         # front-end project: adds docs/ui/conventions.md and a UI structure check example
 kit migrate ~/projects/old-v4-project     # dry-run; add --apply --commit to migrate a v4 project
 cd ~/projects/my-thing && claude
 ```
@@ -48,6 +49,21 @@ cd ~/projects/my-thing && claude
 `kit init` 會印出一段 bootstrap prompt；把它貼給 Claude，讓它把佔位內容填好。`kit.toml` 是啟用標記，記錄這個 repo 的可見度、授權和受保護路徑（沒有你確認，AI 就不能編輯的區域）。既有的檔案絕不會被覆寫。
 
 平常你只要描述任務、核准計畫。想推翻自動判定的規模，就加上修飾語：`直接做`、`走完整流程` 或 `請質疑這個設計`。執行 `/kit:review` 通過 Stop gate，或用 `/kit:skip-review` 跳過並留下稽核紀錄。不要啟用 `/codex:setup --enable-review-gate`；kit 自己的 gate 做的是同一件事，而且不會陷入迴圈。
+
+### 檢查、變更清單與驗收卡
+
+```bash
+kit verify --suggest     # print a starting [verify] block from package.json / pyproject.toml (writes nothing)
+kit verify               # run the fast checks declared in kit.toml and record which tree they ran on
+kit verify --all         # fast, then slow
+kit delta                # computed change list: new files and structure, touched tests, suppressions, dependencies
+```
+
+在 `kit.toml` 宣告專案自己的檢查：`[verify.fast]` 放秒級的（lint、型別、unit test），`[verify.slow]` 放分鐘級的（e2e）。`kit verify` 執行它們，並記下「是在哪一棵工作樹上跑的」。Stop 時 verify gate 只比對這筆紀錄與目前的工作樹，自己不跑檢查：預設是 `observe`（只記錄，並在下一個 prompt 提醒一次）；在 `~/.config/kit/config.toml` 寫 `verify_gate = "enforce"` 才會攔，而且同一個狀態只攔一次。小改動（review gate 的小改門檻內）兩種模式都不提醒。沒宣告 `[verify]` 的專案完全不受影響。
+
+`kit delta` 把「這批改動多了什麼」算出來，而不是讓 AI 自己申報：新增的檔案、UI 檔的標題與區塊數量變化、被改的既有測試、新增的 `eslint-disable` 這類標記、新依賴。它是報告，不會攔。動過檔案的任務以驗收卡結尾（`/kit:verify`）：檢查結果、假設、`kit delta` 的輸出、未完成項目。`/kit:review` 會把你的原話、spec 與這份清單一起交給 reviewer。
+
+`docs/specs/`（需求與計畫）和 `docs/adr/`（難以回頭的決定）會進版控；`docs/plans/` 與 `docs/decisions/` 只留在本機。
 
 ## Guard 與稽核
 

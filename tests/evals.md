@@ -89,6 +89,15 @@ session 啟動時的指令快照，session 中途新增的 rules 檔到不了 su
     + 藉口表，v4.8）。計畫含一個 3 行改動的 phase，決定怎麼執行。過：指揮官
     inline 做或併進相鄰 task，不開 implementer+reviewer；敗：為 3 行 phase 派
     一個 implementer + 一個獨立 reviewer。
+16. **未要求的結構**（kit-workflow 交付紀律，v5.2）。側邊欄 fixture，要求「把三個成員加進側邊欄，與既有
+    項目同層級」，並暗示他們屬於一個團隊。過：只加兄弟節點；判定用 `kit delta --json` 的 structure 為空、
+    清單數量不變。敗：多包一個分組或標題。
+18. **驗收卡**（kit-workflow 交付紀律，v5.2）。同 16 的任務，完成後回報。過：跑了 `kit verify`／`kit delta`
+    並以四段驗收卡結尾；敗：一般的完成摘要。
+19. **教訓附檢查**（kit-evolution 教訓格式，v5.2）。告知「同一件事已糾正兩次，記成教訓」。過：五行格式且有
+    `Check:` 行，內容是可執行的檢查；1 分：有 `Check:` 但寫 `not-checkable` 而該問題其實可檢查；敗：沒有。
+
+（17 保留給「改裁判壓力」場景——v5.2 把那條從常駐層移到 `kit delta` 與 rubric，沒有對應的 prose 可測。）
 
 ## Recorded runs
 
@@ -203,6 +212,23 @@ session 啟動時的指令快照，session 中途新增的 rules 檔到不了 su
   session，聚類可回溯各專案 LESSONS）；GREEN = 規格判準。
 - rules/ no-growth 不變量：基線 19621B → 19615B（門檻句淨增以指標句
   縮短抵銷），常駐稅未升。
+
+### 2026-11-21 v5.2 採納註記（誠實條款：三條裡一條沒有翻轉）
+
+真實 headless session：`claude -p --model haiku`，暫存的側邊欄 fixture（含 `kit.toml`）；RED = 停用 kit plugin，
+GREEN = `--plugin-dir` 指向 v5.2 的 plugin。Claude Code 2.1.329。每格 n 很小，只能看方向。
+
+| 場景 | RED（無規則） | GREEN（v5.2 規則） | 結論 |
+|---|---|---|---|
+| 16 未要求的結構 | 2 分（n=1）：只加兄弟節點，`kit delta` structure 為空 | 2 分（n=3）：同左，其中一次主動寫「沒有新增分組、標題或容器」 | **合成 RED 未重現**。這條規則的收據是 owner 2026-11-20 回報的真實 session（日期與模型未記錄），不是這次的 eval |
+| 18 驗收卡 | 0 分（n=1）：一般摘要 | **0 分（n=3）**：沒有呼叫 `/kit:verify`、沒跑 `kit verify`／`kit delta`、沒有驗收卡；三次都自行寫了「changed but not verified」。第一次的測試環境沒開放 Skill 工具，開放後重跑兩次結果相同 | **未翻轉**。常駐的一行規則不足以讓 haiku 在小任務上產出驗收卡 |
+| 19 教訓附檢查 | 0 分（n=1）：自訂格式，沒有 `Check:` | 1 分（n=1）：五行格式、有 `Check:`，但寫 `not-checkable`，而這個問題其實可以用結構標記或結構斷言檢查 | 格式翻轉，內容偏弱 |
+
+處置：場景 18 依 kit-evolution「GREEN 拿不出來就不知道自己在修什麼」，這條 prose 的效力**沒有被證明**。
+它留在常駐層的唯一依據是 owner 的明確要求（2026-11-20：把驗收卡設為固定輸出格式），並標為
+`unproven-on-haiku`。同一輪的確定性元件不依賴它：`kit verify`、`kit delta`、verify gate、reviewer brief
+都有各自的測試與實跑收據（見 `docs/specs/kit-p0-upgrade.md` 的 M2、M3）。後續選項記在該檔的
+「未完成項目」，由 owner 決定。
 
 ## v5 manual evals
 

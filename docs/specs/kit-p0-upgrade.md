@@ -419,9 +419,9 @@ M2 結束跑一次 `/kit:review`（新 gate）。
 
 | AC | 條件 | 驗證指令 |
 |---|---|---|
-| M4.1 | 三條規則在常駐層；教訓格式含 `Check:`；rules 總量 ≤ 20480 B；core 注入 ≤ 9500 字元、digest ≤ 2000 字元 | `bash tests/smoke.sh; echo exit=$?`（新斷言前綴 `P0-3`）；`bash tests/inject-rules-smoke.sh; echo exit=$?` |
+| M4.1 | 三條規則在常駐層；教訓格式含 `Check:`；rules 總量 ≤ 20480 B；core 注入 ≤ 9500 字元、digest ≤ 2000 字元 | `bash tests/plugin-validate.sh; echo exit=$?`（新斷言前綴 `P0-3`；實作時放在這個檔而不是 `smoke.sh`，與 `P0-4` 同處）；`bash tests/smoke.sh`（budget 行）；`bash tests/inject-rules-smoke.sh; echo exit=$?` |
 | M4.2 | `/kit:verify` 含驗收卡四個段落標題且順序正確，提到 `kit verify` 與 `kit delta`；兩個新 skill 通過驗證 | `bash tests/plugin-validate.sh; echo exit=$?`；`claude plugin validate ./plugin --strict; echo exit=$?` |
-| M4.3 | `kit init`：產生 `docs/verify.md`、根目錄 `REVIEW.md`、含註解範例的 `kit.toml`；`--ui` 另產生 `docs/ui/conventions.md` 與結構斷言範例；不帶 `--ui` 沒有 `docs/ui/`；既有 unit 測試不改而全綠 | `python3 -m unittest tests.unit.test_templates -k "verify or ui_variant or review_md" -v`；`python3 -m unittest discover -s tests/unit -q; echo exit=$?` |
+| M4.3 | `kit init`：產生 `docs/verify.md`、根目錄 `REVIEW.md`、含註解範例的 `kit.toml`；`--ui` 另產生 `docs/ui/conventions.md` 與結構斷言範例；不帶 `--ui` 沒有 `docs/ui/`；既有 unit 測試不改而全綠 | `python3 -m unittest tests.unit.test_templates -k verify -k ui_variant -k review_md -v`；`python3 -m unittest discover -s tests/unit -q; echo exit=$?` |
 | M4.4 | Playwright 結構斷言範例先紅後綠：對多一層分組標題的 HTML fixture 失敗，對兄弟節點 fixture 通過 | 暫存目錄 `npx playwright test structure.spec.ts`，兩個 fixture 各跑一次（紅 ≠ 0、綠 = 0） |
 | M4.5 | evals：場景 16（未要求的結構；用 `kit delta` 對結果做機械判定）、18（驗收卡格式）、19（被糾正後寫出含 `Check:` 的教訓）各有 RED 來源與 GREEN 分數，記入 `tests/evals.md` | headless `claude -p --plugin-dir <worktree>/plugin --model haiku`；場景 16 以 `kit delta --json` 判定 |
 | M4.6 | `README.md` 與 `README.en.md` 同一個 commit 更新；`DEFENSES.md` 有 verify gate 一節與誠實條款（observe 預設、章可偽造、靜態比對的極限）；`ARCHITECTURE.md` 有 v5.2 一節；四份文件都提到 `docs/adr/` | `git log --format=%h --name-only main..HEAD -- README.md README.en.md`；`grep -c 'docs/adr' DEFENSES.md README.md README.en.md plugin/templates/AGENTS.md` |
