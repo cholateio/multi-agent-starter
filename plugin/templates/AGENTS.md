@@ -32,4 +32,5 @@
 ## Where to look
 
 - `docs/specs/` — requirements and design decisions
+- `docs/adr/` — decisions that are hard to reverse, one file each (tracked, like specs)
 - `docs/DEVELOPMENT.md` — restart, commands, environment variables, deploy, gotchas

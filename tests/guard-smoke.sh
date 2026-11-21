@@ -1268,6 +1268,21 @@ NW="$(printf '%s\n' "$PO" | grep -c 'KIT GUARD WARN \[R3b other-home-path\]')"
 [ "$NW" -le 5 ] && pass "W1: …push prints at most 5 R3b lines ($NW)" || fail "W1: push R3b lines capped" "$NW"
 has  "W1: …and counts the rest" "$PO" "more R3b other-home-path warning(s)"
 
+# P0-1: specs and ADRs are tracked docs — R2 must keep letting them through while plans stay local-only
+SP="$W/p01"; newrepo "$SP" public noproj; rm -rf "$SP.git"; git init -q --bare "$SP.git"
+git -C "$SP" remote add origin "$SP.git"; git -C "$SP" -c core.hooksPath=/dev/null push -q origin main 2>/dev/null
+mkdir -p "$SP/docs/specs" "$SP/docs/adr" "$SP/docs/plans"
+echo "# spec" > "$SP/docs/specs/feature.md"; echo "# adr" > "$SP/docs/adr/0001-choice.md"
+git -C "$SP" add -f docs/specs/feature.md docs/adr/0001-choice.md; cmt "$SP"
+eq   "P0-1: docs/specs + docs/adr commit passes" "$CC" "0"
+lacks "P0-1: …no R2 line for them" "$CO" "[R2 forbidden-path]"
+psh "$SP" "" origin main
+eq   "P0-1: docs/specs + docs/adr push passes" "$PC" "0"
+has  "P0-1: …and the remote carries both files" "$(git -C "$SP.git" ls-tree -r --name-only main)" "docs/adr/0001-choice.md"
+echo "# plan" > "$SP/docs/plans/p.md"; git -C "$SP" add -f docs/plans/p.md; cmt "$SP"
+eq   "P0-1: docs/plans commit is still blocked" "$CC" "1"
+has  "P0-1: …by R2" "$CO" "[R2 forbidden-path] docs/plans/p.md"
+
 echo
 echo "passed $PASS_COUNT, failed $FAIL_COUNT, skipped $SKIP_COUNT"
 [ "$FAIL_COUNT" -eq 0 ] || exit 1

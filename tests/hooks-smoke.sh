@@ -501,13 +501,17 @@ assert_file_absent "h2i: bypass flag consumed" "$BYPASS2"
 assert_eq "h2i: bypass advances baseline" "$(baseline_head "$BASELINE2")" "$(git_f "$R2" rev-parse HEAD)"
 rm -f "$R2/app2.py"
 
-# (j) stop_hook_active -> allow unconditionally (loop guard), baseline untouched
+# (j) loop guard (5.1.1): the stop that follows THIS gate's own block passes,
+# baseline untouched. The bare flag no longer passes by itself — it is also
+# true on stops continued by other stop hooks (/goal); see the G2 section.
 echo "print('z')" > "$R2/app3.py"
 printf 'STALE\n' > "$BASELINE2"
+run_hook "$VF" "$STOP_JSON"
+assert_eq "h2j setup: the gate blocks first" "$(printf '%s' "$OUT" | jq -r '.decision // ""' 2>/dev/null)" "block"
 run_hook "$VF" "{\"session_id\":\"${SID2}\",\"cwd\":\"${R2}\",\"stop_hook_active\":true}"
 assert_eq "h2j: stop_hook_active allows" "$OUT" ""
 assert_eq "h2j: loop-guard exit does not touch baseline" "$(cat "$BASELINE2")" "STALE"
-rm -f "$R2/app3.py" "$BASELINE2"
+rm -f "$R2/app3.py" "$BASELINE2" "/tmp/claude-kit-ownblock-review-${SID2}"
 
 # (k) degraded mode: no baseline file at all + clean tree -> allow
 run_hook "$VF" "$STOP_JSON"
@@ -1066,6 +1070,113 @@ assert_file_absent "g21: expired defer consumed" "$DEFERG7"
 valid_marker "$SELF_MG7" solo
 run_hook "$VF" "$STOPG7"
 assert_eq "g21 cleanup: state certified" "$OUT" ""
+
+# ===========================================================================
+# G2 - own-block loop guard (5.1.1). Receipt 2026-11-20: every stop a /goal
+#      evaluator continues carries stop_hook_active=true, and the gate passed
+#      on the bare flag — a goal loop ended with 720 unreviewed lines.
+# ===========================================================================
+dec() { printf '%s' "$OUT" | jq -r '.decision // ""' 2>/dev/null; }
+ob_setup() {  # $1 = suffix → RO, SIDO, OBO, STOPF (plain stop), STOPT (flagged stop)
+  RO="$WORK/ob-$1"; make_repo "$RO"; SIDO="${SID_PREFIX}-ob$1"
+  OBO="/tmp/claude-kit-ownblock-review-${SIDO}"
+  STOPF="{\"session_id\":\"${SIDO}\",\"cwd\":\"${RO}\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":false}"
+  STOPT="{\"session_id\":\"${SIDO}\",\"cwd\":\"${RO}\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":true}"
+  run_hook "$SS" "{\"session_id\":\"${SIDO}\",\"cwd\":\"${RO}\"}"
+}
+
+# g22: a flagged stop that is NOT this gate's own continuation is judged normally
+ob_setup 22; py_lines 200 > "$RO/feature.py"
+run_hook "$VF" "$STOPT"
+assert_eq "g22: foreign continuation over the threshold blocks" "$(dec)" "block"
+assert_contains "g22: the block carries the loop guidance" "$(printf '%s' "$OUT" | jq -r '.reason')" "self-continuing loop"
+
+# g23: the stop right after our own block passes; baseline untouched
+B23="$(cat "/tmp/claude-kit-baseline-${SIDO}")"
+run_hook "$VF" "$STOPT"
+assert_eq "g23: stop after our own block passes" "$OUT" ""
+assert_eq "g23: baseline untouched" "$(cat "/tmp/claude-kit-baseline-${SIDO}")" "$B23"
+
+# g24 + g32: later flagged stops on the same tree keep passing (already asked)
+N=0; for i in 1 2 3 4 5 6 7 8 9; do run_hook "$VF" "$STOPT"; [ -n "$OUT" ] && N=$((N + 1)); done
+assert_eq "g24/g32: 9 more flagged stops on the unchanged tree -> 0 blocks" "$N" "0"
+
+# g25: tree changed, unsettled, not adjacent -> asked again
+py_lines 5 >> "$RO/feature.py"
+run_hook "$VF" "$STOPT"
+assert_eq "g25: changed tree, unsettled -> blocks again" "$(dec)" "block"
+
+# g26: own block -> defer written -> adjacent stop passes unstamped -> next flagged stop stamps it
+printf 'deferred-by=model reason=goal-loop-mid-flight\n' > "/tmp/claude-kit-defer-${SIDO}"
+run_hook "$VF" "$STOPT"
+assert_eq "g26: adjacent stop passes" "$OUT" ""
+py_lines 5 >> "$RO/feature.py"
+run_hook "$VF" "$STOPT"
+assert_eq "g26: next flagged stop honors the defer" "$OUT" ""
+assert_contains "g26: ...and stamps it" "$(cat "/tmp/claude-kit-defer-${SIDO}" 2>/dev/null)" "lines="
+
+# g28: a certifying exit clears the record
+valid_marker "/tmp/claude-codex-reviewed-${SIDO}" codex
+py_lines 200 >> "$RO/feature.py"
+run_hook "$VF" "$STOPF"
+assert_eq "g28 setup: marker certifies" "$OUT" ""
+assert_file_absent "g28: certification cleared the own-block record" "$OBO"
+
+# g27: flagged stop with a batch under the threshold passes
+ob_setup 27; py_lines 20 > "$RO/small.py"
+run_hook "$VF" "$STOPT"
+assert_eq "g27: small batch on a flagged stop passes" "$OUT" ""
+
+# g29: tree hash unavailable - "-" never matches, and blocks never chain
+ob_setup 29; py_lines 200 > "$RO/feature.py"
+SEQ=""; for s in "$STOPF" "$STOPT" "$STOPT" "$STOPT"; do
+  run_hook "$VF" "$s" full TMPDIR=/nonexistent-kit-smoke; [ -n "$OUT" ] && SEQ="${SEQ}B" || SEQ="${SEQ}P"; done
+assert_eq "g29: no tree hash -> block/pass/block/pass (never two blocks in a row)" "$SEQ" "BPBP"
+assert_eq "g29: the record holds '-' for the unknown tree" "$(sed -n '1p' "$OBO")" "-"
+
+# g30: state permanently unwritable -> pre-5.1.1 behavior (plain blocks, flagged passes)
+ob_setup 30; py_lines 200 > "$RO/feature.py"; mkdir -p "$OBO"
+run_hook "$VF" "$STOPF"
+assert_eq "g30: plain stop still blocks without state" "$(dec)" "block"
+run_hook "$VF" "$STOPT"
+assert_eq "g30: flagged stop passes without state" "$OUT" ""
+run_hook "$VF" "$STOPT"
+assert_eq "g30: ...and keeps passing" "$OUT" ""
+rmdir "$OBO"
+
+# g31: a partial / malformed record is no record
+ob_setup 31; py_lines 200 > "$RO/feature.py"
+for bad in 'fresh=1' "$(printf 'zz\nunborn\nfresh=1')" "$(printf -- '-\nunborn')"; do
+  printf '%s\n' "$bad" > "$OBO"
+  run_hook "$VF" "$STOPT"
+  assert_eq "g31: malformed record [$(printf '%s' "$bad" | tr '\n' '|')] is ignored -> blocks" "$(dec)" "block"
+done
+
+# g36: only the first write fails -> at most two blocks in a row, then pass
+ob_setup 36; py_lines 200 > "$RO/feature.py"; mkdir -p "$OBO"
+run_hook "$VF" "$STOPF"; S1="$(dec)"
+rmdir "$OBO"
+run_hook "$VF" "$STOPT"; S2="$(dec)"
+run_hook "$VF" "$STOPT"; S3="$OUT"
+assert_eq "g36: transient write failure -> block, block, pass" "$S1/$S2/[$S3]" "block/block/[]"
+
+# g33-g35: the root REVIEW.md is size-blind sensitive (reviewer rubric = a judge)
+ob_setup 33; echo "# rubric" > "$RO/REVIEW.md"
+run_hook "$VF" "$STOPF"
+assert_eq "g33: uncommitted REVIEW.md change blocks (size-blind)" "$(dec)" "block"
+printf 'deferred-by=model reason=tiny\n' > "/tmp/claude-kit-defer-${SIDO}"
+run_hook "$VF" "$STOPF"
+assert_contains "g33: defer rejected" "$(printf '%s' "$OUT" | jq -r '.reason // ""')" "sensitive batches cannot defer"
+printf 'skipped-by=model reason=docs scope=REVIEW.md\n' > "/tmp/claude-skip-review-${SIDO}"
+run_hook "$VF" "$STOPF"
+assert_contains "g33: model-skip rejected" "$(printf '%s' "$OUT" | jq -r '.reason // ""')" "only the USER can skip"
+assert_contains "g33: ...and audited" "$(cat "/tmp/claude-kit-skiplog-${SIDO}.jsonl" 2>/dev/null)" "model-skip-rejected"
+ob_setup 34; echo "# rubric" > "$RO/REVIEW.md"; git_f "$RO" add REVIEW.md; git_f "$RO" commit -q -m "add rubric"
+run_hook "$VF" "$STOPF"
+assert_eq "g34: committed REVIEW.md change blocks too" "$(dec)" "block"
+ob_setup 35; mkdir -p "$RO/pkg"; echo "# nested" > "$RO/pkg/REVIEW.md"
+run_hook "$VF" "$STOPF"
+assert_eq "g35: a non-root REVIEW.md is not sensitive" "$OUT" ""
 
 # ===========================================================================
 # H3 - classify-task.sh (explicit overrides + per-turn judgment digest)

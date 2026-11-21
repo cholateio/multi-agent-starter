@@ -95,6 +95,58 @@ kit_toml_protected() {
     return 0
 }
 
+# --- own-block loop guard (shared by the Stop gates) -------------------------
+# `stop_hook_active` is true whenever ANY stop hook continued the turn, so it
+# cannot tell "the stop after my own block" from "a /goal evaluator kept the
+# turn going" (measured 2026-11-20: a goal loop ran 720 unreviewed lines past
+# a gate that passed on the bare flag). Each gate therefore keeps its own
+# record: line1 = working-tree hash at its last block ("-" when unknown),
+# line2 = HEAD, line3 = fresh=1 until the gate's next invocation.
+# Invariants (docs/specs/kit-p0-upgrade.md §4):
+#   I1  on a stop_hook_active stop a gate blocks only after the record was
+#       written AND read back — so it never chains blocks into the 8-continuation cap
+#   I2  an unknown tree hash ("-") never matches: "cannot tell" is not "unchanged"
+#   I3  unwritable state degrades to the pre-5.1.1 behavior (pass on the flag)
+KIT_OB_ADJ=0; KIT_OB_TREE=""; KIT_OB_HEAD=""
+
+# kit_ownblock_begin <file>: load the record, then clear its fresh flag.
+# Call once per gate invocation, before any decision.
+kit_ownblock_begin() {
+    local f="$1" l1 l2 l3
+    KIT_OB_ADJ=0; KIT_OB_TREE=""; KIT_OB_HEAD=""
+    [[ -f "$f" && ! -L "$f" ]] || return 0
+    { IFS= read -r l1; IFS= read -r l2; IFS= read -r l3; } < "$f" 2>/dev/null || true
+    [[ "${l1:-}" =~ ^([0-9a-f]{40,64}|-)$ && "${l2:-}" =~ ^([0-9a-f]{40,64}|unborn)$ \
+       && "${l3:-}" =~ ^fresh=[01]$ ]] || return 0
+    KIT_OB_TREE="$l1"; KIT_OB_HEAD="$l2"
+    [[ "$l3" == "fresh=1" ]] && KIT_OB_ADJ=1
+    # a failed rewrite leaves fresh=1: the next flagged stop passes once more (I3 direction)
+    printf '%s\n%s\nfresh=0\n' "$l1" "$l2" > "$f" 2>/dev/null || true
+    return 0
+}
+
+# kit_ownblock_pass <tree> <head>: 0 when a stop_hook_active stop is this
+# gate's own continuation — its previous invocation blocked, or it already
+# asked about exactly this tree and HEAD.
+kit_ownblock_pass() {
+    [[ "$KIT_OB_ADJ" -eq 1 ]] && return 0
+    [[ -n "$1" && -n "$KIT_OB_TREE" && "$KIT_OB_TREE" != "-" \
+       && "$KIT_OB_TREE" == "$1" && "$KIT_OB_HEAD" == "$2" ]]
+}
+
+# kit_ownblock_record <file> <tree> <head>: 0 only when the fresh record is on
+# disk and reads back intact.
+kit_ownblock_record() {
+    local f="$1" want got
+    want="$(printf '%s\n%s\nfresh=1' "${2:--}" "${3:-unborn}")"
+    [[ -L "$f" ]] && return 1
+    printf '%s\n' "$want" > "$f" 2>/dev/null || return 1
+    got="$(cat "$f" 2>/dev/null)" || return 1
+    [[ "$got" == "$want" ]]
+}
+
+kit_ownblock_clear() { [[ -d "$1" ]] || rm -f "$1" 2>/dev/null; return 0; }
+
 # kit_profile: KIT_PROFILE env (non-empty) > `profile` in
 # ${KIT_CONFIG_HOME:-$HOME/.config/kit}/config.toml > "full".
 kit_profile() {

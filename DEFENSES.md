@@ -162,6 +162,22 @@ claude 啟動時的環境)。
   (只有本輪動過樹才攔)與 user-only 逃生口 `KIT_REVIEW_GATE=off` 照舊;
   已知缺口(no-edit 完成輪放行,user 接受 2026-07-24)照舊,但敏感批次
   因禁 defer 不受此缺口影響(codex 2026-08-02 P1 的修法)。
+  **防迴圈改為 own-block 記錄**(v5.1.1,`lib.sh` 的 `kit_ownblock_*`)——
+  `stop_hook_active` 在**任何** Stop hook 造成的續跑上都是 true,不只是 gate 自己攔過的那一次。
+  實測 2026-11-20(Claude Code 2.1.329):`/goal` 的 evaluator 每判一次「未達成」,下一個 Stop 的旗標就是
+  true;舊 gate 看到旗標就放行,一個 12 檔、720 行的 goal 迴圈只在第一個 Stop 被攔過一次。現在 gate 記下
+  自己上次 block 時的(工作樹 hash、HEAD、fresh),帶旗標的 Stop 只有兩種情況放行:上一次呼叫就是自己的
+  block,或這個樹狀態已經問過。其餘照常判斷——goal 迴圈中破檻攔一次三選一,defer 後每 150 行再問。
+  三個不變量:帶旗標的 Stop 上沒有「寫入並讀回確認」的記錄就不 block(gate 自己到不了 Claude Code 的
+  8 次連續續跑上限,該上限在有工具呼叫時歸零,可用 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` 調整);算不出 hash
+  不會被當成「沒變」;狀態寫不進去時退回 v5.1.0 的行為(一般 Stop 攔、帶旗標的放)。
+  **誠實條款**:goal 達成的那個 Stop,hook 看不到 evaluator 的判決(Stop hooks 平行執行、輸入沒有 goal
+  狀態),所以「達成時必 review」不是物理保證——靠 goal 條件寫明要印出 review verdict,以及 defer 的再問。
+  own-block 記錄與 baseline 同屬 `/tmp` 狀態檔,持 Bash 的模型可偽造(§四 #7)。`claude -p` 預設權限下,
+  block 訊息教的 defer 指令(重導向寫 `/tmp`)會因「寫到工作目錄外」被拒,marker 與 skip flag 同類——
+  無人值守的 headless session 結清不了批次,已知未修。
+  **根目錄 `REVIEW.md` 列入敏感路徑**(v5.1.1):它是 reviewer 的 rubric,改它的批次不能 defer、不能
+  model-skip(只錨根目錄;巢狀的不算)。
 - **Marker 證據化 = 逃生門加價**——v3.5 的 block 訊息**親手把 `touch <marker>`
   遞給模型**,假性完成的最短路徑是 harness 自己鋪的。v4.0 起 marker 第一行
   必須是 `reviewed-by=` 證據行(由 `/kit-review` 真跑完 review 後寫入);
@@ -207,6 +223,9 @@ claude 啟動時的環境)。
 | R6 / R7 | 一般 email / `/tmp/claude-<uid>/` | warn | warn | 照跑 |
 | R8 | gitleaks 找不到(`config.toml` 的 `tools_dir` / `gitleaks_path`;**從不看 PATH**)、sha256 不等於記錄的 `gitleaks_sha256`(「binary replaced」/ 沒記錄)或崩潰 | warn(大字橫幅) | **block** | 照跑 |
 
+- **會進版控的文件不在 R2 裡**:`docs/specs/`(需求與計畫的權威)與 `docs/adr/`(難以回頭的決定)照常 commit、
+  push;只有 `docs/plans/`、`docs/superpowers/plans/`、`docs/decisions/` 是 local-only。v5.1.1 起有回歸測試
+  鎖住這條(guard-smoke `P0-1`、unit `test_specs_and_adr_*`)。
 - 推送範圍 = 本地 sha 減去**推送目標實際已有**的 commit(`git ls-remote <url>` +
   舊值);remote-tracking refs **不採信**(`remote set-url`、多個 pushurl 鏡像、
   直接推 URL 時它們描述的是別的 repo)。ls-remote 先試 5 秒、失敗再以 15 秒重試一次(v5.0.1);

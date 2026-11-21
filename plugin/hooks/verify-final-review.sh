@@ -46,12 +46,10 @@ fi
 
 INPUT=$(cat 2>/dev/null || echo '{}')
 
-# Loop guard: a stop that follows our own block must pass. Deliberately no
-# baseline advance — it breaks the loop, it does not certify anything.
+# Loop guard input. The decision is taken below, once the working-tree hash is
+# known: the bare flag is also true on stops continued by OTHER stop hooks
+# (/goal), so passing on it alone switched the gate off for a whole goal loop.
 STOP_ACTIVE=$(echo "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null || echo "false")
-if [[ "$STOP_ACTIVE" == "true" ]]; then
-    exit 0
-fi
 
 SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // "default"' 2>/dev/null || echo "default")
 
@@ -74,6 +72,7 @@ SELF_MARKER="/tmp/claude-reviewed-${SESSION_ID}"
 DEFER_FILE="/tmp/claude-kit-defer-${SESSION_ID}"
 SKIPLOG="/tmp/claude-kit-skiplog-${SESSION_ID}.jsonl"
 TURNSTART_FILE="/tmp/claude-kit-turnstart-${SESSION_ID}"
+OWNBLOCK_FILE="/tmp/claude-kit-ownblock-review-${SESSION_ID}"
 # git's canonical empty-tree object — the fail-closed diff base
 EMPTY_TREE="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -98,6 +97,15 @@ working_tree_hash() {
 }
 
 CURRENT_TREE=$(working_tree_hash)
+OB_HEAD=$(git rev-parse --verify HEAD 2>/dev/null || echo "unborn")
+
+# Loop guard (lib.sh, own-block record): a flagged stop passes only when it is
+# this gate's own continuation. Deliberately no baseline advance — it breaks
+# the loop, it does not certify anything.
+kit_ownblock_begin "$OWNBLOCK_FILE"
+if [[ "$STOP_ACTIVE" == "true" ]] && kit_ownblock_pass "$CURRENT_TREE" "$OB_HEAD"; then
+    exit 0
+fi
 
 # advance_baseline: ONLY on certifying exits (review / bypass / nothing to
 # review). Certification settles any pending defer along with the batch.
@@ -106,6 +114,7 @@ advance_baseline() {
     head_sha=$(git rev-parse --verify HEAD 2>/dev/null || echo "unborn")
     printf '%s\n%s\n' "$head_sha" "${CURRENT_TREE}" >"$BASELINE_FILE" 2>/dev/null || true
     rm -f "$DEFER_FILE"
+    kit_ownblock_clear "$OWNBLOCK_FILE"
 }
 
 BASE=""
@@ -157,8 +166,9 @@ CHANGED_FILES=$(printf '%s\n%s\n' "$UNCOMMITTED" "$COMMITTED" | grep -v '^$' | s
 # "oauth.py" (codex review finding, 2026-07-10).
 # v5: kit.toml is size-blind sensitive too — loosening [protected] or
 # [privacy] allow_literals needs a review or the USER's word (kit-evolution:
-# protection lists may only tighten).
-SENSITIVE_PATH_REGEX='(^|[/_.-])(auth|oauth|sso|login|password|payment|billing|migrat|security|secret|crypto)|(^|/)kit\.toml$'
+# protection lists may only tighten). 5.1.1: the root REVIEW.md too — it is the
+# reviewer's rubric, and a change may not loosen its own judge unreviewed.
+SENSITIVE_PATH_REGEX='(^|[/_.-])(auth|oauth|sso|login|password|payment|billing|migrat|security|secret|crypto)|(^|/)kit\.toml$|^REVIEW\.md$'
 
 # matches_protected <path>: 0 if the path hits a kit.toml [protected] glob
 # (same semantics as protect-paths.sh: `*` crosses `/`, trailing slash means
@@ -474,7 +484,7 @@ Settle this batch with ONE of:
 1. Review now: run /kit:review (it records the evidence marker this gate accepts). Do NOT write the marker without running the review — markers and skips are audit records (skiplog), cross-checked against session telemetry.
 2. Defer (feature mid-flight, a review NOW would re-review churn): run
    echo "deferred-by=model reason=<one line: why mid-flight>" > ${DEFER_FILE}
-   The gate stays quiet until the batch grows another ${SMALL_MAX_LINES} lines, then asks again. Sensitive batches cannot defer. Settle every defer (review or skip) before declaring the task done.
+   The gate stays quiet until the batch grows another ${SMALL_MAX_LINES} lines, then asks again. Sensitive batches cannot defer. Settle every defer (review or skip) before declaring the task done. Inside a /goal or other self-continuing loop, defer while it is mid-flight and run the review once the goal's checks pass.
 3. Skip (you judge this batch not review-worthy: throwaway/experimental code): run /kit:skip-review — model-judged mode is allowed for non-sensitive batches and is audited with your reason; sensitive/protected batches remain USER-only.
 EOF
 )
@@ -501,6 +511,12 @@ Files modified:
 ${FILE_LIST}
 EOF
 )
+fi
+
+# I1/I3: on a flagged stop, block only with a durable own-block record; a
+# plain stop blocks regardless (pre-5.1.1 behavior when state is unwritable).
+if ! kit_ownblock_record "$OWNBLOCK_FILE" "$CURRENT_TREE" "$OB_HEAD" && [[ "$STOP_ACTIVE" == "true" ]]; then
+    exit 0
 fi
 
 jq -n --arg reason "$REASON" '{decision: "block", reason: $reason}'

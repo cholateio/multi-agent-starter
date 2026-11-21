@@ -235,6 +235,17 @@ kit repo 自己的衛生（Phase 6）：HEAD 對陌生人乾淨——私人專�
 （對照表只存在 owner 本機）、金額與事故識別細節刪除、本機路徑改 `$HOME`、測試 fixture
 的 `/home/<user>` 字串在執行期組出。**歷史尚未重寫**；history rewrite 排在 v5 落地之後。
 
+### v5.1.1：Stop gate 在 `/goal` 迴圈中失效的修正
+
+實測(2026-11-20,Claude Code 2.1.329)發現 review gate 的防迴圈判斷「`stop_hook_active` 為 true 就放行」
+在 `/goal` 迴圈中等於把 gate 關掉:evaluator 造成的每一次續跑,旗標都是 true。修法是讓 gate 自己記住
+「我上次攔的是哪棵樹」(own-block 記錄),只放行自己造成的續跑。同版把根目錄 `REVIEW.md` 列入敏感路徑,
+並為「specs 與 ADR 可進版控、plans 不可」補上回歸測試。設計、實測數據與五輪計畫審的處理見
+`docs/specs/kit-p0-upgrade.md`;細節與誠實條款見 `DEFENSES.md` 的 verify-final-review 一節。
+
+教訓:**別的元件也會設同一個旗標。** 旗標的語意是「有 Stop hook 讓回合續跑」,不是「你剛攔過」;把共用訊號
+當成自己的狀態,在只有一支 Stop hook 的世界裡看不出問題。
+
 ## 三、角色設計
 
 ### 三方分工

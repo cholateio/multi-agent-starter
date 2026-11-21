@@ -307,3 +307,23 @@ class TestKitRepoDogfood(unittest.TestCase):
         self.assertEqual(heads, ["Project goal", "Stack", "File layout", "Constraints", "Conventions", "Where to look"])
         self.assertIn("bash tests/run-all.sh", text)
         self.assertIn("proj-a", text)          # the public-repo naming rule moved with the content
+
+
+class TestTrackedDocs(Rendered):
+    """P0-1: specs and ADRs are tracked docs; plans and docs/decisions stay local-only."""
+    ci_step = TestRendered.ci_step
+    stage = TestRendered.stage
+
+    def test_specs_and_adr_are_not_ignored_and_pass_ci(self):
+        d = self.init()
+        for rel, ignored in (("docs/specs/feature.md", False), ("docs/adr/0001-choice.md", False),
+                             ("docs/plans/p.md", True), ("docs/decisions/d.md", True)):
+            r = subprocess.run(["git", "-C", str(d), "check-ignore", "-q", rel])
+            self.assertEqual(r.returncode == 0, ignored, f"{rel}: ignored={r.returncode == 0}, want {ignored}")
+        run = self.ci_step(d)
+        self.stage(d, "docs/specs/feature.md", "# spec\n")
+        self.stage(d, "docs/adr/0001-choice.md", "# adr\n")
+        r = run()
+        self.assertEqual(r.returncode, 0, "docs/specs + docs/adr must pass the CI step: " + r.stdout + r.stderr)
+        self.stage(d, "docs/plans/p.md", "# plan\n")
+        self.assertNotEqual(run().returncode, 0, "docs/plans must still fail CI")
