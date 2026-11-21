@@ -24,8 +24,8 @@ PASS_COUNT=0; FAIL_COUNT=0
 pass() { PASS_COUNT=$((PASS_COUNT + 1)); printf 'PASS %s\n' "$1"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT + 1)); printf 'FAIL %s (%s)\n' "$1" "$2"; }
 eq() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "got [$(printf '%s' "$2" | head -c 300)] want [$3]"; fi; }
-has() { if printf '%s' "$2" | grep -qF -- "$3"; then pass "$1"; else fail "$1" "missing [$3] in: $(printf '%s' "$2" | head -c 300)"; fi; }
-lacks() { if printf '%s' "$2" | grep -qF -- "$3"; then fail "$1" "unexpected [$3]"; else pass "$1"; fi; }
+has() { if grep -qF -- "$3" <<< "$2"; then pass "$1"; else fail "$1" "missing [$3] in: ${2:0:300}"; fi; }
+lacks() { if grep -qF -- "$3" <<< "$2"; then fail "$1" "unexpected [$3]"; else pass "$1"; fi; }
 
 genv() { env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$GIT_ID_CFG" HOME="$FAKE_HOME" "$@"; }
 gitr() { local r="$1"; shift; genv git -C "$r" "$@"; }

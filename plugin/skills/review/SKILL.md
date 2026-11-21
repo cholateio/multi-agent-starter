@@ -50,10 +50,13 @@ re-block.
      astro / html / css); the batch touches `REVIEW.md` or `kit.toml`:
 
      ```bash
-     bash "<plugin root>/skills/review/codex-brief-review.sh" .claude/kit-review-brief.md
+     bash "<plugin root>/skills/review/codex-brief-review.sh" --session "<session id>" .claude/kit-review-brief.md
      ```
 
-     (`<plugin root>` is in KIT_CONTEXT.) It runs codex's
+     (`<plugin root>` is in KIT_CONTEXT; `<session id>` is the one resolved
+     in step 1 — ALWAYS pass it: without it the helper cannot find the
+     certified baseline, the change list silently shrinks to "since HEAD" and
+     a loosened `REVIEW.md` is shown as if it had always read that way.) It runs codex's
      `adversarial-review` — the only codex review entry that accepts
      instructions. Exit 3 = reviewer unavailable, see below.
    - **full, plain path** — none of the above holds → run the codex companion script directly with Bash. Do NOT
@@ -85,7 +88,7 @@ re-block.
      substitute a Claude self-review, and do not fall back to
      `codex:codex-rescue`: rescue is the write-capable fix path, not the
      reviewer, and it bypasses the native reviewer's git scoping.
-   - **solo** → run the helper with `--print` and give its output to the
+   - **solo** → run the helper with `--print --session "<session id>"` and give its output to the
      `solo-reviewer` subagent as the brief (it reads the rubric files itself),
      spawn it on the diff, and disclose
      the isolation downgrade to the user (kit-workflow is canonical on the

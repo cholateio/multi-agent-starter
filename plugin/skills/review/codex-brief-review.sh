@@ -18,13 +18,15 @@
 # --print   write the assembled brief to stdout (solo-reviewer path); no codex
 # KIT_CODEX_COMPANION  override the companion script path (tests)
 #
-# Exit: 2 usage / unreadable or oversized brief (nothing is sent); otherwise
+# Exit: 2 usage / unreadable or oversized brief; 3 reviewer unavailable; 4 the
+# REVIEW.md diff is too large to send intact (2-4: nothing is sent); otherwise
 # the companion's exit code.
 
 set -uo pipefail
 
 MAX_BRIEF_BYTES=65536
 MAX_TOTAL_BYTES=120000   # one argv element must stay under the kernel's 128 KiB limit
+MAX_JUDGE_BYTES=24000
 EMPTY_TREE="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 PRINT=0
@@ -78,22 +80,35 @@ else
 fi
 [[ -n "$JUDGE_DIFF" ]] || JUDGE_DIFF="(no change)"
 
-TEXT="REVIEW BRIEF (kit) — read every section before judging the diff.
-${BRIEF}
+# Sizes are BYTES (the kernel limit on one argv element is bytes; ${#var} would
+# count characters). The judge diff and the instructions are never truncated:
+# if the judge diff cannot fit, nothing is sent (exit 4) — a review that
+# silently lost the rubric change would be worse than no review. Only the
+# change list, placed last, may be cut, and the cut is announced.
+bytes() { local LC_ALL=C; printf '%s' "${#1}"; }
+if [[ "$(bytes "$JUDGE_DIFF")" -gt "$MAX_JUDGE_BYTES" ]]; then
+    echo "codex-brief-review: the REVIEW.md diff since the baseline is $(bytes "$JUDGE_DIFF") bytes (limit ${MAX_JUDGE_BYTES}) — too large to hand over intact; nothing was sent. Review that file change by hand or split the batch." >&2
+    exit 4
+fi
+[[ -n "$SID" ]] || JUDGE_NOTE="${JUDGE_NOTE} (no session id was passed: use --session <id>)"
 
-=== Computed change list (kit delta; tool output, not the implementer's claim) ===
-${DELTA}
+HEAD_TEXT="REVIEW BRIEF (kit) — read every section before judging the diff.
+${BRIEF}
 
 === Judge file: ${JUDGE_NOTE} ===
 ${JUDGE_DIFF}
 
 === How to use this ===
-Important (verdict must not be approve while any stands): (1) structure in the change list or diff that the Request / Spec did not ask for and that implementing it did not require; (2) any entry under the judges or suppressions sections without a stated, legitimate reason — including a loosened REVIEW.md above; (3) conflict with a spec decision marked as having a reason; (4) correctness, security, data loss. Naming and style are nits."
+Important (verdict must not be approve while any stands): (1) structure in the change list or diff that the Request / Spec did not ask for and that implementing it did not require; (2) any entry under the judges or suppressions sections without a stated, legitimate reason — including a loosened REVIEW.md above; (3) conflict with a spec decision marked as having a reason; (4) correctness, security, data loss. Naming and style are nits.
 
-if [[ "${#TEXT}" -gt "$MAX_TOTAL_BYTES" ]]; then
-    TEXT="${TEXT:0:$MAX_TOTAL_BYTES}
-[truncated by codex-brief-review: the assembled brief exceeded ${MAX_TOTAL_BYTES} characters — run kit delta yourself for the rest]"
+=== Computed change list (kit delta; tool output, not the implementer's claim) ==="
+ROOM=$(( MAX_TOTAL_BYTES - $(bytes "$HEAD_TEXT") - 200 ))
+if [[ "$(bytes "$DELTA")" -gt "$ROOM" ]]; then
+    DELTA="$(printf '%s' "$DELTA" | head -c "$ROOM" | iconv -f UTF-8 -t UTF-8 -c 2>/dev/null)
+[change list truncated by codex-brief-review at ${ROOM} bytes — run kit delta for the rest]"
 fi
+TEXT="${HEAD_TEXT}
+${DELTA}"
 
 if [[ "$PRINT" -eq 1 ]]; then
     printf '%s\n' "$TEXT"

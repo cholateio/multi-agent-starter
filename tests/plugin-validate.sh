@@ -65,6 +65,7 @@ for field in "Request:" "Spec:" "Acceptance criteria:" "Notes:"; do hasf "P0-4: 
 hasf "P0-4: review skill uses the helper" "$RS" "codex-brief-review.sh"
 hasf "P0-4: review skill forbids inlining the brief" "$RS" "NEVER put the brief's text on a command line"
 hasf "P0-4: solo path uses --print" "$RS" "--print"
+[ "$(grep -c -F -- '--session "<session id>"' "$RS")" -ge 2 ] && pass "P0-4: both review paths pass the session id to the helper" || fail "P0-4: both review paths pass the session id" "$(grep -c -F -- '--session' "$RS") mention(s)"
 RB=plugin/skills/review/REVIEW.md
 [ "$(grep -n -E '^[0-9]\. \*\*' "$RB" | sed -n '1p')" = "$(grep -n -F '1. **擅自新增結構**' "$RB")" ] && [ -n "$(grep -n -F '1. **擅自新增結構**' "$RB")" ] \
   && pass "P0-4: rubric Important #1 is unrequested structure" || fail "P0-4: rubric Important #1 is unrequested structure" "$(grep -n -E '^[0-9]\. \*\*' "$RB" | head -2)"

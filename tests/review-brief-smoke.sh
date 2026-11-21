@@ -18,7 +18,8 @@ PASS_COUNT=0; FAIL_COUNT=0
 pass() { PASS_COUNT=$((PASS_COUNT + 1)); printf 'PASS %s\n' "$1"; }
 fail() { FAIL_COUNT=$((FAIL_COUNT + 1)); printf 'FAIL %s (%s)\n' "$1" "$2"; }
 eq() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "got [$(printf '%s' "$2" | head -c 200)] want [$3]"; fi; }
-has() { if printf '%s' "$2" | grep -qF -- "$3"; then pass "$1"; else fail "$1" "missing [$3]"; fi; }
+# here-string, not a pipe: with pipefail, grep -q quitting early on a large input kills printf (SIGPIPE) and reads as a miss
+has() { if grep -qF -- "$3" <<< "$2"; then pass "$1"; else fail "$1" "missing [$3]"; fi; }
 
 genv() { env GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$GIT_ID_CFG" HOME="$W/home" KIT_STATE_HOME="$W/state" KIT_CONFIG_HOME="$W/nocfg" "$@"; }
 gitr() { genv git -C "$R" "$@"; }
@@ -74,6 +75,30 @@ has "rb2: the removed Important line shows as a '-' diff line (HEAD already has 
 printf '# Review rubric\n\n- Nit: naming.\n- Nit: spacing.\n' > REVIEW.md
 run --session "$SID" "$B"
 has "rb2: an uncommitted further edit is included too" "$(jq -r '.[2]' "$W/argv.json")" "+- Nit: spacing."
+
+# --- rb4: session id from the environment; no id is said out loud; sizes are budgeted per section in bytes ------
+rm -f "$W/argv.json"
+OUT="$(cd "$R" && genv env STUB_OUT="$W/argv.json" KIT_CODEX_COMPANION="$W/stub.mjs" KIT_SESSION_ID="$SID" bash "$H" "$B" 2>&1)"
+has "rb4: KIT_SESSION_ID alone finds the certified baseline" "$(jq -r '.[2]' "$W/argv.json")" "-- Important: never add a nav group without asking."
+run "$B"
+has "rb4: without any session id the brief says so" "$(jq -r '.[2]' "$W/argv.json")" "no session id was passed: use --session"
+mkdir -p "$R/gen"; for i in $(seq 1 2500); do : > "$R/gen/元件檔案名稱很長的新增檔案-$i.ts"; done
+run --session "$SID" "$B"
+TEXT="$(jq -r '.[2]' "$W/argv.json" 2>/dev/null)"
+eq "rb4: a huge change list still goes out" "$CODE" "0"
+NB="$(printf '%s' "$TEXT" | wc -c | tr -d ' ')"
+[ "$NB" -le 121000 ] && pass "rb4: ...within the byte budget (${NB} bytes, multibyte names)" || fail "rb4: byte budget" "$NB bytes"
+has "rb4: ...the cut is announced" "$TEXT" "change list truncated by codex-brief-review"
+has "rb4: ...and the judge diff survived the cut" "$TEXT" "-- Important: never add a nav group without asking."
+has "rb4: ...and so did the instructions" "$TEXT" "=== How to use this ==="
+printf '%s' "$TEXT" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && pass "rb4: ...and the text is still valid UTF-8" || fail "rb4: valid UTF-8" "broken sequence"
+rm -rf "$R/gen"
+{ echo "# Review rubric"; for i in $(seq 1 2000); do echo "- Nit: filler rule number $i to make this diff large"; done; } > REVIEW.md
+run --session "$SID" "$B"
+eq "rb4: a judge diff too large to send intact -> exit 4" "$CODE" "4"
+[ ! -e "$W/argv.json" ] && pass "rb4: ...nothing sent" || fail "rb4: ...nothing sent" "stub ran"
+has "rb4: ...and the message says why" "$OUT" "too large to hand over intact"
+printf '# Review rubric\n\n- Nit: naming.\n' > REVIEW.md
 
 # --- rb3: --print is the solo path; refusals send nothing ------------------------------------------------------
 run --print --session "$SID" "$B"

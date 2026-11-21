@@ -165,6 +165,66 @@ class TestJudgesSuppressionsDeps(Base):
                                ("go.mod", "manifest changed (not parsed)", "")})
 
 
+class TestHardening(Base):
+    """M3 review: quoted paths, manifest-hosted settings, binary and oversized diffs."""
+
+    def test_suppressions_in_unusual_file_names(self):
+        names = ["src/元件 表.ts", 'src/quo"te.ts', "src/tab\there.ts"]
+        repo = self.repo({n: "const a = 1;\n" for n in names})
+        for n in names:
+            (repo / n).write_text("const a = 1;\n// @ts-ignore\nconst b: number = 'x';\n")
+        got = {(x["path"], x["line"], x["kind"]) for x in self.data(repo)["suppressions"]}
+        self.assertEqual(got, {(n, 2, "ts-ignore") for n in names})
+
+    def test_manifest_settings_change_without_dependency_change_is_a_judge(self):
+        repo = self.repo({"package.json": json.dumps({"dependencies": {"react": "19.0.0"},
+                                                      "scripts": {"test": "vitest run", "lint": "eslint ."}}),
+                          "pyproject.toml": '[project]\nname = "p"\ndependencies = ["requests>=2"]\n'
+                                            '[tool.ruff.lint]\nselect = ["E", "F"]\n'})
+        (repo / "package.json").write_text(json.dumps({"dependencies": {"react": "19.0.0"},
+                                                       "scripts": {"test": "vitest run --passWithNoTests", "lint": "true"}}))
+        (repo / "pyproject.toml").write_text('[project]\nname = "p"\ndependencies = ["requests>=2"]\n'
+                                             '[tool.ruff.lint]\nselect = ["E"]\n')
+        d = self.data(repo)
+        self.assertEqual({(x["path"], x["kind"]) for x in d["judges"]},
+                         {("package.json", "manifest scripts / tool settings changed"),
+                          ("pyproject.toml", "manifest scripts / tool settings changed")})
+        self.assertEqual(d["dependencies"], [])
+
+    def test_dependency_only_bump_is_not_a_judge(self):
+        repo = self.repo()
+        (repo / "package.json").write_text(json.dumps({"dependencies": {"react": "19.1.0"}}))
+        d = self.data(repo)
+        self.assertEqual(d["judges"], [])
+        self.assertEqual([x["change"] for x in d["dependencies"]], ["changed"])
+
+    def test_binary_files_are_skipped_and_oversized_diffs_are_reported(self):
+        from cli import delta as delta_mod
+        repo = self.repo({"blob.bin": b"\x00\x01\x02" * 100})
+        (repo / "blob.bin").write_bytes(b"\x00eslint-disable\x00" * 200)
+        (repo / "src/big.ts").write_text("// eslint-disable\n" * 50)
+        old = delta_mod.SCAN_MAX_CHANGED_LINES
+        delta_mod.SCAN_MAX_CHANGED_LINES = 10
+        try:
+            d = self.data(repo)
+        finally:
+            delta_mod.SCAN_MAX_CHANGED_LINES = old
+        self.assertEqual(d["suppressions"], [])
+        self.assertEqual(len(d["suppressions_skipped"]), 1)
+        self.assertIn("src/big.ts: 50 added lines", d["suppressions_skipped"][0])
+        (repo / "src/big.ts").write_text("// eslint-disable\n" * 50)
+        self.assertIn("（未掃描）src/big.ts", self._text_with_limit(repo, 10))
+
+    def _text_with_limit(self, repo, limit):
+        from cli import delta as delta_mod
+        old = delta_mod.SCAN_MAX_CHANGED_LINES
+        delta_mod.SCAN_MAX_CHANGED_LINES = limit
+        try:
+            return delta(repo)[1]
+        finally:
+            delta_mod.SCAN_MAX_CHANGED_LINES = old
+
+
 class TestBase(Base):
     def test_explicit_base_session_baseline_and_errors(self):
         repo = self.repo()

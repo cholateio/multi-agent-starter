@@ -151,6 +151,27 @@ def _deps_requirements(text: str | None) -> dict[str, str]:
     return out
 
 
+def _non_dep_view(base_name: str, text: str | None):
+    """The manifest minus its dependency lists and version; None when unparseable
+    (two unparseable sides compare equal; one side unparseable is a difference)."""
+    if text is None:
+        return None
+    try:
+        if base_name == "package.json":
+            d = json.loads(text)
+            if not isinstance(d, dict):
+                return text
+            return {k: v for k, v in d.items() if k not in ("dependencies", "devDependencies", "peerDependencies",
+                                                            "optionalDependencies", "version")}
+        d = tomllib.loads(text)
+        proj = dict(d.get("project", {})) if isinstance(d.get("project"), dict) else {}
+        for k in ("dependencies", "optional-dependencies", "version"):
+            proj.pop(k, None)
+        return {**{k: v for k, v in d.items() if k not in ("project", "dependency-groups")}, "project": proj}
+    except (ValueError, tomllib.TOMLDecodeError):
+        return text
+
+
 def compute(root: Path, base: str, cur: str, extra_markers: list[str]) -> dict:
     rows = _name_status(root, base, cur)
     files = {"added": [], "deleted": [], "renamed": []}
@@ -191,8 +212,14 @@ def compute(root: Path, base: str, cur: str, extra_markers: list[str]) -> dict:
         parser = (_deps_json if base_name == "package.json" else _deps_pyproject if base_name == "pyproject.toml"
                   else _deps_requirements if re.fullmatch(r"requirements[^/]*\.txt", base_name) else None)
         if parser:
-            b = parser(_show(root, base, old or path) if st != "A" else None)
-            a = parser(_show(root, cur, path) if st != "D" else None)
+            btxt = _show(root, base, old or path) if st != "A" else None
+            atxt = _show(root, cur, path) if st != "D" else None
+            b, a = parser(btxt), parser(atxt)
+            # package.json / pyproject.toml also host scripts and lint / type / test settings:
+            # a change outside the dependency lists is a touched judge
+            if st in ("M", "R") and base_name in ("package.json", "pyproject.toml") \
+                    and _non_dep_view(base_name, btxt) != _non_dep_view(base_name, atxt):
+                judges.append({"path": path, "kind": "manifest scripts / tool settings changed"})
             for name in sorted(set(a) - set(b)):
                 deps.append({"file": path, "change": "added", "name": name, "spec": a[name]})
             for name in sorted(set(b) - set(a)):
@@ -202,27 +229,54 @@ def compute(root: Path, base: str, cur: str, extra_markers: list[str]) -> dict:
                     deps.append({"file": path, "change": "changed", "name": name, "spec": f"{b[name]} -> {a[name]}"})
         elif OTHER_MANIFESTS.search(path):
             deps.append({"file": path, "change": "manifest changed (not parsed)", "name": "", "spec": ""})
+    found, skipped = _suppressions(root, base, cur)
     return {"files": files, "structure": structure, "judges": judges,
-            "suppressions": _suppressions(root, base, cur), "dependencies": deps}
+            "suppressions": found, "suppressions_skipped": skipped, "dependencies": deps}
 
 
-def _suppressions(root, base: str, cur: str) -> list[dict]:
-    rc, out = _git(root, "diff", "--no-renames", "-U0", "--no-color", "--no-ext-diff", "--text", base, cur)
-    found, path, lineno = [], None, 0
-    for line in out.splitlines():
-        if line.startswith("+++ "):
-            path = line[6:] if line.startswith("+++ b/") else None
-        elif line.startswith("@@"):
-            m = re.match(r"@@ -\S+ \+(\d+)", line)
-            lineno = int(m.group(1)) if m else 0
-        elif line.startswith("+") and not line.startswith("+++") and path:
-            text = line[1:]
-            for kind, rx in SUPPRESS:
-                if re.search(rx, text):
-                    found.append({"path": path, "line": lineno, "kind": kind, "text": text.strip()[:120]})
-                    break
-            lineno += 1
-    return found
+SCAN_MAX_FILES = 400
+SCAN_MAX_CHANGED_LINES = 20000
+
+
+def _suppressions(root, base: str, cur: str) -> tuple[list[dict], list[str]]:
+    """(found, skipped notes). One `git diff` per changed text file, with the path taken
+    from the NUL-delimited numstat — never parsed out of a patch header, which git
+    C-quotes for non-ASCII or unusual names. Binary files and oversized diffs are
+    skipped and SAID to be skipped: an incomplete scan must not read as a clean one."""
+    rc, out = _git(root, "diff", "--no-renames", "--numstat", "-z", base, cur)
+    found, skipped, n = [], [], 0
+    env = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
+    for rec in out.split("\0"):
+        parts = rec.split("\t", 2)
+        if len(parts) != 3 or not parts[2]:
+            continue
+        add, _del, path = parts
+        if add == "-":
+            continue                                   # binary: no text lines to scan
+        if not add.isdigit() or int(add) == 0:
+            continue
+        if int(add) > SCAN_MAX_CHANGED_LINES:
+            skipped.append(f"{path}: {add} added lines — not scanned for suppression markers")
+            continue
+        n += 1
+        if n > SCAN_MAX_FILES:
+            skipped.append(f"more than {SCAN_MAX_FILES} changed files — the rest were not scanned for suppression markers")
+            break
+        r = subprocess.run(["git", "-C", str(root), "diff", "--no-renames", "-U0", "--no-color", "--no-ext-diff",
+                            base, cur, "--", path], capture_output=True, env=env)
+        lineno = 0
+        for line in r.stdout.decode("utf-8", errors="replace").splitlines():
+            if line.startswith("@@"):
+                m = re.match(r"@@ -\S+ \+(\d+)", line)
+                lineno = int(m.group(1)) if m else 0
+            elif line.startswith("+") and not line.startswith("+++") and lineno:
+                text = line[1:]
+                for kind, rx in SUPPRESS:
+                    if re.search(rx, text):
+                        found.append({"path": path, "line": lineno, "kind": kind, "text": text.strip()[:120]})
+                        break
+                lineno += 1
+    return found, skipped
 
 
 def render(d: dict, base_note: str) -> str:
@@ -240,7 +294,8 @@ def render(d: dict, base_note: str) -> str:
     section("結構標記（UI 檔，數量變化）",
             [f"{x['path']}: " + ", ".join(f"{k} {v:+d}" for k, v in x["markers"].items()) for x in d["structure"]])
     section("裁判（既有測試、snapshot、檢查設定）", [f"{x['path']}: {x['kind']}" for x in d["judges"]])
-    section("新增的抑制標記", [f"{x['path']}:{x['line']}: {x['kind']}: {x['text']}" for x in d["suppressions"]])
+    section("新增的抑制標記", [f"{x['path']}:{x['line']}: {x['kind']}: {x['text']}" for x in d["suppressions"]]
+            + [f"（未掃描）{s}" for s in d.get("suppressions_skipped", [])])
     section("依賴", [f"{x['file']}: {x['change']} {x['name']} {x['spec']}".rstrip() for x in d["dependencies"]])
     return "\n".join(L) + "\n"
 
