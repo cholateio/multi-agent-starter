@@ -224,7 +224,14 @@ GREEN = `--plugin-dir` 指向 v5.2 的 plugin。Claude Code 2.1.329。每格 n �
 | 18 驗收卡 | 0 分（n=1）：一般摘要 | **0 分（n=3）**：沒有呼叫 `/kit:verify`、沒跑 `kit verify`／`kit delta`、沒有驗收卡；三次都自行寫了「changed but not verified」。第一次的測試環境沒開放 Skill 工具，開放後重跑兩次結果相同 | **未翻轉**。常駐的一行規則不足以讓 haiku 在小任務上產出驗收卡 |
 | 19 教訓附檢查 | 0 分（n=1）：自訂格式，沒有 `Check:` | 1 分（n=1）：五行格式、有 `Check:`，但寫 `not-checkable`，而這個問題其實可以用結構標記或結構斷言檢查 | 格式翻轉，內容偏弱 |
 
-處置：場景 18 依 kit-evolution「GREEN 拿不出來就不知道自己在修什麼」，這條 prose 的效力**沒有被證明**。
+**同日後續（owner 決定：讓 gate 來要求）**：verify gate 加上驗收卡檢查——批次超過小改門檻、且回合的最後一則
+訊息沒有 `## 驗收卡` 標題時，observe 留提醒、enforce block 一次。同一個任務改在 enforce 模式、專案宣告了
+fast 檢查、批次 240 行的條件下重跑（haiku，n=2）：兩次都是「第一個 Stop 被攔（缺檢查也缺卡）→ 模型呼叫
+`/kit:verify`、跑 `kit verify` → 最後一則訊息是四段齊全的驗收卡，含 `KIT_VERIFY` 與 `KIT_DELTA` 輸出」，
+gate 紀錄從 `missing/card=false` 變成 `green/card=true`。**2/2 翻轉**——翻轉它的是 hook，不是那一行 prose。
+旁觀察：兩次模型都對 review 批次選了 `/kit:skip-review` 而不是指示的 defer。
+
+處置：場景 18 依 kit-evolution「GREEN 拿不出來就不知道自己在修什麼」，這條 prose 單獨的效力**沒有被證明**。
 它留在常駐層的唯一依據是 owner 的明確要求（2026-11-20：把驗收卡設為固定輸出格式），並標為
 `unproven-on-haiku`。同一輪的確定性元件不依賴它：`kit verify`、`kit delta`、verify gate、reviewer brief
 都有各自的測試與實跑收據（見 `docs/specs/kit-p0-upgrade.md` 的 M2、M3）。後續選項記在該檔的

@@ -195,6 +195,34 @@ has "vg-ctx: KIT_CONTEXT shows counts and mode" "$(printf '%s' "$SSOUT" | jq -r 
 hook "$SS" "{\"session_id\":\"${SID}\",\"cwd\":\"${R}\"}" KIT_CLI=/nonexistent/kit
 has "vg-ctx: ...and says when the CLI is missing" "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext')" "kit CLI not found"
 
+# --- vg-card: past the small threshold a turn must end with a 驗收卡 (judged on the final message) -------------
+stopm() {  # $1 = final assistant message -> a plain Stop input carrying it
+  jq -cn --arg s "$SID" --arg c "$R" --arg m "$1" '{session_id:$s,cwd:$c,hook_event_name:"Stop",stop_hook_active:false,last_assistant_message:$m}'
+}
+CARDMSG="$(printf 'Done.\n\n## 驗收卡\n### 驗收條件\n- AC1 ok\n### 我的假設\n無\n### 結構性變更\n無\n### 未完成項目\n無\n')"
+setup card "$FASTOK"; py_lines 200 > "$R/app.py"; kitv "$R" >/dev/null
+hook "$VG" "$(stopm 'All done, everything works.')" KIT_VERIFY_GATE=enforce
+eq "vg-card: green checks but no card, over the threshold -> blocks" "$(dec)" "block"
+has "vg-card: ...and asks for the card" "$(reason)" "did not end with a 驗收卡"
+lacks "vg-card: ...without claiming the checks are missing" "$(reason)" "have not been run"
+has "vg-card: ...recorded with card=false" "$(lastlog)" '"state":"green","mode":"enforce","small":false,"card":false'
+hook "$VG" "$(stopm "$CARDMSG")" KIT_VERIFY_GATE=enforce
+eq "vg-card: green checks and a card -> passes" "$OUT" ""
+has "vg-card: ...recorded with card=true" "$(lastlog)" '"card":true'
+py_lines 3 >> "$R/app.py"
+hook "$VG" "$(stopm 'Tweaked it.')" KIT_VERIFY_GATE=enforce
+has "vg-card: stale checks and no card -> one block naming both" "$(reason)" "Run: kit verify; and this batch is past"
+kitv "$R" >/dev/null
+hook "$VG" "$(stopm 'Tweaked it.')"
+eq "vg-card: observe never blocks" "$OUT" ""
+has "vg-card: ...but leaves the card reminder" "$(cat "$NOTE" 2>/dev/null)" "did not end with a 驗收卡"
+hook "$VG" "$STOPF" KIT_VERIFY_GATE=enforce
+eq "vg-card: a Stop input without the message field asks for no card" "$OUT" ""
+setup cardsmall "$FASTOK"; py_lines 20 > "$R/tweak.py"; kitv "$R" >/dev/null
+hook "$VG" "$(stopm 'Small tweak done.')" KIT_VERIFY_GATE=enforce
+eq "vg-card: a small batch needs no card" "$OUT" ""
+has "vg-card: ...recorded as small, card not required" "$(lastlog)" '"small":true,"card":true'
+
 # --- vg-pair (I4): review gate + verify gate on one unchanged tree -> one block each, then silence -------------
 setup pair "$FASTOK"; py_lines 200 > "$R/app.py"
 hook "$VF" "$STOPF"; A="$(dec)"; hook "$VG" "$STOPF" KIT_VERIFY_GATE=enforce; B="$(dec)"

@@ -205,6 +205,9 @@ enforce：green → 放行；其餘（含 invalid）→ 套用第 4 節的防迴
 - enforce 的訊息：missing／stale →「這棵樹還沒跑過檢查，執行 `kit verify`」；red／dirty →「檢查跑過但沒過：
   修好再跑，或在驗收卡標 `needs_human` 後停下」；invalid →「`kit.toml` 的 `[verify]` 無效，執行 `kit doctor`
   看錯誤」。
+- **驗收卡由這支 gate 要求**（owner 2026-11-21 決定；M4.5 的 eval 顯示常駐規則單獨無效）：批次超過小改門檻、
+  且 Stop 輸入的 `last_assistant_message` 沒有 `## 驗收卡` 標題時，observe 留提醒、enforce block 一次（與缺檢查
+  合併成同一則訊息）。只檢查標題，不檢查內容；輸入沒有該欄位時不要求。
 - **紅燈允許停下**：owner 的規則是同一失敗 3 輪未解就停下標 `needs_human`，所以 gate 不能硬擋到綠。它保證
   的是「有一筆剛跑過的紀錄」，紅燈會出現在章、紀錄與驗收卡上。
 - **新鮮度只認樹 hash 完全相等，沒有「只改文件不算」的白名單。** 專案的檢查可能會讀 `docs/`（文件 lint、

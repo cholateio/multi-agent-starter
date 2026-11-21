@@ -187,6 +187,10 @@ claude 啟動時的環境)。
   完全相等,沒有「只改文件不算」的白名單(檢查可能會讀 `docs/`)。檢查改動工作樹判 `dirty`,不算綠。
   runner 在**每一條**檢查之後都重算 hash:中途改了樹、最後又還原(prepare/test/cleanup)一樣判 `dirty`;
   只有「同一條檢查內改了又還原」看不到。逾時先 TERM 再**一律** KILL 整個 process group。
+  **驗收卡**:批次超過小改門檻時,回合的最後一則訊息必須有 `## 驗收卡` 標題(從 Stop 輸入的
+  `last_assistant_message` 判斷;沒有這個欄位就不要求)——observe 留提醒、enforce 與缺檢查合併成同一次 block。
+  收據:常駐的一行規則在 haiku 上 0/3,由 gate 要求後 2/2(`tests/evals.md` 2026-11-21)。它只檢查標題在不在,
+  不檢查內容真假;只在有宣告 fast 檢查的專案生效。
   **這支 hook 呼叫 Python**(`kit verify --probe`),是對 v5 D15「hooks 只用 bash、jq、git」的例外,範圍只限
   這一支:`[verify]` 只有 `tomllib` 一個解析器,所以 inline table、dotted key、加引號或含跳脫字元的鍵都看得到
   同一份檢查清單;bash 另寫一套判斷必有對不上的寫法,每一個都是靜默的關閉開關。

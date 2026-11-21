@@ -16,6 +16,8 @@
 #
 # Small batches (the review gate's small-change threshold, gate-lib.sh) are
 # recorded but never nagged or blocked, in either mode: tweaks stay cheap.
+# Past that threshold the turn must also END WITH A 驗收卡 (checked on the
+# final message text) — reminded in observe, blocked once in enforce.
 #
 # This gate is a freshness nudge and FAILS OPEN (records why, lets the stop
 # through) on anything it cannot measure; the fail-closed gate is
@@ -60,13 +62,13 @@ CURRENT_HEAD=$(git rev-parse --verify HEAD 2>/dev/null || echo "unborn")
 TOP=$(git rev-parse --show-toplevel 2>/dev/null || echo "$PROJ")
 REPO_ID=$(printf '%s' "$TOP" | sha1sum 2>/dev/null | cut -c1-12)
 
-# record <state> <small 0|1>: one JSONL line per judged stop (never fatal)
+# record <state> <small 0|1> [card 0|1]: one JSONL line per judged stop (never fatal)
 record() {
     mkdir -p "$STATE_DIR" 2>/dev/null || return 0
     jq -cn --arg ts "$(date -Is 2>/dev/null || date 2>/dev/null || echo unknown)" --arg repo "${REPO_ID:-unknown}" \
         --arg sid "$SESSION_ID" --arg tree "${CURRENT_TREE:-}" --arg state "$1" --arg mode "$MODE" \
-        --argjson small "${2:-0}" \
-        '{ts:$ts,repo:$repo,session:$sid,tree:$tree,state:$state,mode:$mode,small:($small==1)}' \
+        --argjson small "${2:-0}" --argjson card "${3:-1}" \
+        '{ts:$ts,repo:$repo,session:$sid,tree:$tree,state:$state,mode:$mode,small:($small==1),card:($card==1)}' \
         >> "$STATE_DIR/log.jsonl" 2>/dev/null || true
 }
 
@@ -96,13 +98,6 @@ if [[ "$STATE" == "unmeasurable" || -z "$CURRENT_TREE" ]]; then
     exit 0
 fi
 
-if [[ "$STATE" == "green" ]]; then
-    record green 0
-    kit_ownblock_clear "$OWNBLOCK_FILE"
-    rm -f "$NOTE_FILE" 2>/dev/null
-    exit 0
-fi
-
 # Small batch (same rule as the review gate's small-allow): record, stay quiet.
 CERT_TREE=""
 [[ -f "$BASELINE_FILE" ]] && CERT_TREE=$(sed -n '2p' "$BASELINE_FILE" 2>/dev/null)
@@ -115,14 +110,36 @@ if [[ "$BATCH_MEASURABLE" -eq 1 && "$SENSITIVE_HIT" -eq 0 \
       && "$BATCH_FILES" -le "$SMALL_MAX_FILES" && "$BATCH_TOTAL" -le "$SMALL_MAX_LINES" ]]; then
     SMALL=1
 fi
-record "$STATE" "$SMALL"
+
+# The 驗收卡 (v5.2): a turn that leaves a batch past the small threshold must
+# end with the card. Asked here because the prose rule alone did not produce
+# it (tests/evals.md 2026-11-21: 0/3 on haiku). Judged on the final message
+# text the Stop input carries; an input without that field asks for nothing.
+CARD=1
+if [[ "$SMALL" -eq 0 ]] && printf '%s' "$INPUT" | jq -e 'has("last_assistant_message")' >/dev/null 2>&1; then
+    printf '%s' "$INPUT" | jq -r '.last_assistant_message // ""' 2>/dev/null \
+        | grep -qE '^#{1,6}[[:space:]]*驗收卡' || CARD=0
+fi
+
+record "$STATE" "$SMALL" "$CARD"
+
+if [[ "$STATE" == "green" && "$CARD" -eq 1 ]]; then
+    kit_ownblock_clear "$OWNBLOCK_FILE"
+    rm -f "$NOTE_FILE" 2>/dev/null
+    exit 0
+fi
 [[ "$SMALL" -eq 1 ]] && exit 0
 
 case "$STATE" in
+    green)         MSG="" ;;
     missing|stale) MSG="the project's fast checks (kit.toml [verify.fast]) have not been run on this working tree. Run: kit verify" ;;
     invalid)       MSG="kit.toml [verify] is invalid, so no check can run. Run: kit doctor  (it prints the errors)" ;;
     *)             MSG="the project's fast checks ran on this working tree and are NOT green (${STATE}). Fix and re-run kit verify — or, if you must stop here, say so and mark needs_human in your 驗收卡" ;;
 esac
+if [[ "$CARD" -eq 0 ]]; then
+    CARD_MSG="this batch is past the small-change threshold and the turn did not end with a 驗收卡. Run /kit:verify and finish with the card (## 驗收卡: 驗收條件 / 我的假設 / 結構性變更 with the kit delta output / 未完成項目)"
+    MSG="${MSG:+${MSG}; and }${CARD_MSG}"
+fi
 
 if [[ "$MODE" != "enforce" ]]; then
     printf 'KIT_VERIFY: the last turn ended with %s\n' "$MSG" > "$NOTE_FILE" 2>/dev/null || true
