@@ -247,6 +247,21 @@ class TestHardening(Base):
         finally:
             delta_mod.SCAN_MAX_TOTAL_BYTES = saved
 
+    def test_scan_budget_counts_raw_bytes_of_multibyte_patches(self):
+        from cli import delta as delta_mod
+        body = "// 註解" + "字" * 300 + "\n"                       # ~900 bytes, ~300 characters per file
+        repo = self.repo({f"src/m{i}.ts": "const a = 1;\n" for i in range(4)})
+        for i in range(4):
+            (repo / f"src/m{i}.ts").write_text("const a = 1;\n" + body)
+        saved = delta_mod.SCAN_MAX_TOTAL_BYTES
+        delta_mod.SCAN_MAX_TOTAL_BYTES = 2000                      # two patches in bytes; all four in characters
+        try:
+            notes = "\n".join(self.data(repo)["suppressions_skipped"])
+        finally:
+            delta_mod.SCAN_MAX_TOTAL_BYTES = saved
+        self.assertIn("scan budget", notes)
+        self.assertNotIn("src/m0.ts", notes)
+
     def _text_with_limit(self, repo, limit):
         from cli import delta as delta_mod
         old = delta_mod.SCAN_MAX_CHANGED_LINES

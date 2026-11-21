@@ -242,8 +242,8 @@ SCAN_MAX_PATCH_BYTES = 2_000_000    # per file: a patch is read up to here, then
 SCAN_MAX_TOTAL_BYTES = 20_000_000   # whole scan
 
 
-def _read_patch(root, base: str, cur: str, path: str, env, limit: int) -> tuple[str, bool]:
-    """(-U0 patch text, complete?) — at most `limit` bytes are ever held: one added line can
+def _read_patch(root, base: str, cur: str, path: str, env, limit: int) -> tuple[str, bool, int]:
+    """(-U0 patch text, complete?, raw bytes read) — at most `limit` bytes are ever held: one added line can
     be arbitrarily long, and numstat's line counts say nothing about bytes."""
     proc = subprocess.Popen(["git", "-C", str(root), "diff", "--no-renames", "-U0", "--no-color", "--no-ext-diff",
                              base, cur, "--", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
@@ -253,7 +253,7 @@ def _read_patch(root, base: str, cur: str, path: str, env, limit: int) -> tuple[
         proc.kill()
     proc.stdout.close()
     proc.wait()
-    return data[:limit].decode("utf-8", errors="replace"), complete
+    return data[:limit].decode("utf-8", errors="replace"), complete, min(len(data), limit)
 
 
 def _suppressions(root, base: str, cur: str) -> tuple[list[dict], list[str]]:
@@ -283,8 +283,8 @@ def _suppressions(root, base: str, cur: str) -> tuple[list[dict], list[str]]:
         if total >= SCAN_MAX_TOTAL_BYTES:
             skipped.append(f"scan budget of {SCAN_MAX_TOTAL_BYTES} bytes used up — {path} and later files were not scanned")
             break
-        text_patch, complete = _read_patch(root, base, cur, path, env, min(SCAN_MAX_PATCH_BYTES, SCAN_MAX_TOTAL_BYTES - total))
-        total += len(text_patch)
+        text_patch, complete, nbytes = _read_patch(root, base, cur, path, env, min(SCAN_MAX_PATCH_BYTES, SCAN_MAX_TOTAL_BYTES - total))
+        total += nbytes            # raw bytes: decoded length undercounts multibyte text
         if not complete:
             skipped.append(f"{path}: patch larger than {SCAN_MAX_PATCH_BYTES} bytes — not scanned for suppression markers")
             continue
