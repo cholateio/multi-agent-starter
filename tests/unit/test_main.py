@@ -24,7 +24,7 @@ class TestMain(IsolatedTestCase):
 
     def test_help_lists_every_subcommand(self):
         self.assertEqual(sorted(SUBCOMMANDS),
-                         sorted(["setup", "doctor", "init", "migrate", "audit", "guard", "update", "verify"]))
+                         sorted(["setup", "doctor", "init", "migrate", "audit", "guard", "update", "verify", "delta"]))
         out = subprocess.run([str(KIT_ROOT / "bin" / "kit"), "--help"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0)
         for s in SUBCOMMANDS:

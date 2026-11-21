@@ -14,6 +14,7 @@ SUBCOMMANDS = {
     "guard": ("cli.guard_cmd", "git guard status | bypass \"<reason>\""),
     "update": ("cli.update_cmd", "update the kit plugin (local checkout or GitHub marketplace)"),
     "verify": ("cli.verify", "run the checks declared in kit.toml [verify] and record the tree they ran on"),
+    "delta": ("cli.delta", "computed change list: new structure, touched judges, suppressions, dependencies"),
 }
 
 
@@ -78,6 +79,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--stats", action="store_true", help="summarize the verify-gate records")
     s.add_argument("--probe", action="store_true", help="one JSON line for the Stop hook: config, counts, tree, state")
     s.add_argument("--tree", default=None, help="(with --probe) the caller's working-tree hash")
+    s.add_argument("--root", default=None, help="project root (default: the git toplevel of the cwd)")
+
+    s = sub.add_parser("delta", help=SUBCOMMANDS["delta"][1])
+    s.add_argument("--base", default=None, help="commit or tree to compare from (default: session baseline, else HEAD)")
+    s.add_argument("--json", action="store_true")
     s.add_argument("--root", default=None, help="project root (default: the git toplevel of the cwd)")
     return p
 
