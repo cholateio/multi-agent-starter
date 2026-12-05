@@ -21,7 +21,7 @@
 
 - [Things that must never change or break. Example: "Public URLs must not change; other sites link to them."]
 - [Example: "Never edit applied database migrations; add a new one."]
-- Path-type constraints are mirrored in `kit.toml [protected]`; keep the two in sync (one glob per line).
+- Only never-edit paths (any edit is wrong: applied migrations, raw source files) are mirrored in `kit.toml [protected]`, one glob per line; a rule about how to change a file stays prose here.
 
 ## Conventions
 

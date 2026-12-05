@@ -9,7 +9,9 @@ V4_CLAUDE_MD = '# [PROJECT NAME]\n\n> CLAUDE.md（kit v4.3）。本檔只放「�
 
 V4_SETTINGS_JSON = '{\n  "_comment": "kit settings template (v4.0). permissions.allow ships ACTIVE with read-only commands so review/research subagents don\'t spam permission prompts — trim or extend to taste. Hooks ship ENABLED (v3.5+): to disable, rename \'hooks\' to something else (e.g. \'_hooks_disabled\') and restart the session. Keep SessionStart and Stop TOGETHER — the Stop gate reads the baseline that SessionStart records; without it, committed changes are invisible to the gate. v4.0 adds protect-paths (no-touch-zone enforcement; user escape hatch: launch with KIT_PROTECT=off) and tool-breaker (retry-spiral circuit breaker + telemetry; KIT_BREAKER=off), registered under PreToolUse/PostToolUseFailure below. v4.8: the Stop gate is turn-scoped — it fires only on turns that changed the working tree, so brainstorming/read-only turns no longer trip it — and gains its own user escape hatch, KIT_REVIEW_GATE=off, to disable the final-review gate for a session.",\n\n  "permissions": {\n    "allow": [\n      "Bash(timeout *)",\n      "Bash(git status)",\n      "Bash(git status *)",\n      "Bash(git diff)",\n      "Bash(git diff *)",\n      "Bash(git log)",\n      "Bash(git log *)",\n      "Bash(git show *)",\n      "Bash(ls)",\n      "Bash(ls *)"\n    ]\n  },\n\n  "hooks": {\n    "PreToolUse": [\n      {\n        "matcher": "Edit|MultiEdit|Write|NotebookEdit",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/protect-paths.sh",\n            "timeout": 5\n          }\n        ]\n      },\n      {\n        "matcher": "*",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/tool-breaker.sh",\n            "timeout": 5\n          }\n        ]\n      }\n    ],\n    "PostToolUseFailure": [\n      {\n        "matcher": "*",\n        "hooks": [\n          {\n            "type": "command",\n            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/tool-breaker.sh",\n            "timeout": 5\n          }\n        ]\n      }\n    ],\n    "SessionStart": [\n      {\n        "hooks": [\n          {\n            "type": "command",\n            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh",\n            "timeout": 5\n          }\n        ]\n      }\n    ],\n    "UserPromptSubmit": [\n      {\n        "hooks": [\n          {\n            "type": "command",\n            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/classify-task.sh",\n            "timeout": 5\n          }\n        ]\n      }\n    ],\n    "Stop": [\n      {\n        "hooks": [\n          {\n            "type": "command",\n            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/verify-final-review.sh",\n            "timeout": 10\n          }\n        ]\n      }\n    ]\n  }\n}\n'
 
-MIRRORED = "Path-type constraints above are mirrored in `kit.toml [protected]` (the PreToolUse hook enforces them)."
+MIRRORED = ("Only never-edit paths above (any edit is wrong: applied migrations, raw source files) are "
+            "mirrored in `kit.toml [protected]` (the PreToolUse hook blocks every edit); "
+            "a rule about how to change a file stays prose here.")
 
 
 def section(text, heading):
@@ -57,8 +59,29 @@ class TestSplitClaudeMd(IsolatedTestCase):
         self.assertIn("## Coding standards\n\nUse tabs.", agents)
         self.assertIn("`kit.toml [protected]`", agents)       # v4 path reference renamed
         self.assertNotIn(".claude/protected-paths", agents)
+        self.assertIn("never-edit paths", agents)              # inline v4 mirror sentence narrowed
+        self.assertNotIn("路徑型禁區同步", agents)
         self.assertIn('"Coding standards"', stub)               # listed, not duplicated
         self.assertNotIn("Use tabs.", stub)
+
+    def test_legacy_mirror_sentence_wrapped_and_list_kept(self):
+        base = ("# p\n\n> CLAUDE.md（kit v4）。\n\n## Project goal\n\nG.\n\n"
+                "## Project-specific constraints（禁區與硬規則）\n\n")
+        wrapped = base + "（目前無；路徑型禁區同步加進\n`.claude/protected-paths`。）\n\n## Stack\n\nS.\n"
+        agents, _, review = migrate.split_claude_md(wrapped)
+        self.assertFalse(review)
+        self.assertIn("never-edit paths", agents)
+        self.assertNotIn("路徑型禁區同步", agents)
+        self.assertIn("## Stack\n\nS.", agents)
+        listed = base + "- `src/x/`：路徑型規則，見 `.claude/protected-paths`\n- `src/y/`：別動\n"
+        agents, _, _ = migrate.split_claude_md(listed)
+        self.assertIn("- `src/x/`：路徑型規則，見 `kit.toml [protected]`", agents)
+        self.assertIn("- `src/y/`：別動", agents)
+        custom = base + ("Path-type constraints in .claude/protected-paths are temporary;\n"
+                         "before deleting one, obtain the security owner's approval.\n")
+        agents, _, _ = migrate.split_claude_md(custom)
+        self.assertIn("Path-type constraints in kit.toml [protected] are temporary;\n"
+                      "before deleting one, obtain the security owner's approval.", agents)
 
     def test_kit_routing_heading_variant_mid_file(self):
         text = "# p\n\n## What\n\nW.\n\n## Kit routing (multi-agent kit)\n\nrows\n\n## Related repos\n\nR.\n"

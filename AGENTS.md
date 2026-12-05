@@ -23,7 +23,7 @@ kit v5 本身的 repo:Claude Code plugin + `kit` CLI + 本機 git guard,給「�
 - 這個 repo 是 **public**——任何 commit 都要陌生人安全:不寫私人專案名(用 `proj-a…` 代稱)、金額、本機絕對路徑、使用者名、cloud id。
 - 測試 fixture 的 `/home/<user>` 字串在執行期組出(`HP=/home`、`"/ho" "me"`),不用 `kit-privacy: allow` 標記。
 - 版本號只在 `VERSION`;`plugin/.claude-plugin/plugin.json` 與 marketplace.json 由 `tests/plugin-validate.sh` 對齊。
-- Path-type constraints are mirrored in `kit.toml [protected]`; keep the two in sync (one glob per line).
+- Only never-edit paths (any edit is wrong: applied migrations, raw source files) are mirrored in `kit.toml [protected]`, one glob per line; a rule about how to change a file stays prose here.
 
 ## Conventions
 

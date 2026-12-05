@@ -35,9 +35,13 @@ V4_KIT_FILES = {
 V4_KIT_SKILLS = ["kit-review", "kit-skip-review", "kit-dispatch", "research-before-planning"]
 V4_BASELINE = ["Bash(timeout *)", "Bash(git status)", "Bash(git status *)", "Bash(git diff)", "Bash(git diff *)",
                "Bash(git log)", "Bash(git log *)", "Bash(git show *)", "Bash(ls)", "Bash(ls *)"]
-MIRRORED = ("Path-type constraints above are mirrored in `kit.toml [protected]` "
-            "(the PreToolUse hook enforces them).")
+MIRRORED = ("Only never-edit paths above (any edit is wrong: applied migrations, raw source files) are "
+            "mirrored in `kit.toml [protected]` (the PreToolUse hook blocks every edit); "
+            "a rule about how to change a file stays prose here.")
 TEMPLATE_HEADINGS = ("Project goal", "Stack", "File layout", "Project-specific constraints")
+# Whole v4 boilerplate paragraphs (whitespace removed) telling the agent to mirror every path
+# constraint; matched exactly so owner-written prose is never dropped (receipt tests/evals.md 2026-12-06)
+LEGACY_MIRROR_PARAS = frozenset({"（目前無；路徑型禁區同步加進`.claude/protected-paths`。）"})
 ROUTE_HEADING_RE = re.compile(r"^## (檔案路由|Multi-agent kit|Kit routing)")
 QUOTE_RE = re.compile(r"^> CLAUDE\.md[（(]kit")
 
@@ -84,6 +88,15 @@ def split_claude_md(text: str) -> tuple[str, str, bool]:
                 i += 1
             out.append(MIRRORED + "\n")
             continue
+        if line.strip() and (i == 0 or not lines[i - 1].strip()):
+            j = i
+            while j < len(lines) and lines[j].strip():
+                j += 1
+            if re.sub(r"\s+", "", "".join(lines[i:j])) in LEGACY_MIRROR_PARAS:
+                found = True
+                out.append(MIRRORED + "\n")
+                i = j
+                continue
         if ROUTE_HEADING_RE.match(line):
             found = True
             i += 1

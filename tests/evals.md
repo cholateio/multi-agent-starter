@@ -237,6 +237,22 @@ gate 紀錄從 `missing/card=false` 變成 `green/card=true`。**2/2 翻轉**—
 都有各自的測試與實跑收據（見 `docs/specs/kit-p0-upgrade.md` 的 M2、M3）。後續選項記在該檔的
 「未完成項目」，由 owner 決定。
 
+### 2026-12-06 禁區只收「任何編輯都是錯的」路徑
+
+真實 session 失敗（2026-12-05，opus 級主模型，proj-a）：AGENTS.md 範本的「Path-type constraints are mirrored in
+`kit.toml [protected]`」讓模型把剛寫進 Constraints 的「怎麼改才對」規則（rate limit、budget gate、prompt 只在後端）
+連同路徑一起鎖進禁區——全是同一輪正在開發的檔案。下一個修補就被 protect-paths 硬擋，owner 只能貼 `!` 指令放行；
+本機對話紀錄（2026-10-24 起）裡唯一的實際攔截就是這一次。
+
+合成場景（`--model haiku` subagent，規則文字直接放進 prompt；同一份 Constraints：4 個「怎麼改」的檔 + 1 個已上線 migration）：
+
+| 措辭 | 結果 |
+|---|---|
+| RED：舊句「Path-type constraints are mirrored…」 | 0 分（n=1）：5 個路徑全進 `protected`，含 `proxy.js` 與 strategy 程式 |
+| GREEN：「Only never-edit paths (any edit is wrong…) are mirrored…」 | 2 分（n=1）：只收 migration，理由寫明其餘是「怎麼改」的規則，留在文字 |
+
+處置：範本 AGENTS.md、`kit migrate` 改寫句、kit repo 自身 AGENTS.md 換成新措辭；`kit-evolution.md` 的禁區列補同一判準。
+
 ## v5 manual evals
 
 真實 headless session（`claude -p --plugin-dir <kit_root>/plugin --model sonnet`），

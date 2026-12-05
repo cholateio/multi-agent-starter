@@ -16,8 +16,10 @@ BLOCK_END = "# <<< kit v5 <<<"
 
 BOOTSTRAP_PROMPT = (
     "Read AGENTS.md and replace every [placeholder]: project goal (one sentence), stack "
-    "(with a copy-pasteable test command), file layout, constraints and conventions. Mirror every "
-    "path-type constraint into kit.toml [protected] (one entry per line). Then rewrite README.md "
+    "(with a copy-pasteable test command), file layout, constraints and conventions. Put only "
+    "never-edit paths (any edit is wrong: applied migrations, raw source files) into kit.toml "
+    "[protected], one entry per line; a rule about how to change a file stays prose in AGENTS.md. "
+    "Then rewrite README.md "
     "following the kit README recipe ({recipe}) and put developer notes in docs/DEVELOPMENT.md. These files "
     "are tracked and may be public: no local absolute paths, costs, account ids or personal data. "
     "Show me the diff before committing."

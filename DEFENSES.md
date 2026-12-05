@@ -227,9 +227,10 @@ hook 吃的是 claude 啟動時的環境;verify gate 的模式另可寫在機器
   所有專案共用(v4 為每專案複製 `.claude/`),專案只留 `AGENTS.md` + `kit.toml`。
   客製改 kit repo 再 `kit update`,不靠人肉同步(drift 陷阱)。所有權從「檔案內的段落約定」升格成
   「檔案本身 + hook 執法」。
-- **constraints ↔ protected-paths 同步執法**——CLAUDE.md 每條「路徑型」禁區
-  要同步寫進 `kit.toml` 的 `protected`,讓 prose(給人看)和物理執法(給 hook)
-  是同一份清單的兩面。模型只能加嚴、不能放寬(放寬需 user 明確同意)。
+- **constraints ↔ protected-paths 同步執法**——AGENTS.md 裡「任何編輯都是錯的」路徑
+  (已上線 migration、原始素材)同步寫進 `kit.toml` 的 `protected`,由 hook 物理擋下;
+  「怎麼改才對」的規則只寫 prose,不進清單——硬擋會正常修改的檔案,只換來 user 不讀 diff
+  的放行(收據 tests/evals.md 2026-12-06)。模型只能加嚴、不能放寬(放寬需 user 明確同意)。
 - **Reviewer isolation(KIT_PROFILE)**——full=`/codex:review` 跨模型真隔離;
   solo=fresh-context Claude 自審(只剩狀態/時間隔離),且**明文宣告降級、
   不靜默**。硬規則:sonnet/haiku 永不指派 review、驗收、auth/payment/security

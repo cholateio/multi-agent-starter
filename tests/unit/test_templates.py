@@ -57,6 +57,15 @@ class TestTemplateFiles(unittest.TestCase):
         self.assertIn("permissions: contents: read", t)
         self.assertIn("# vX.Y.Z", t)
 
+    def test_protected_mirror_is_never_edit_only(self):
+        # receipt tests/evals.md 2026-12-06: "mirror every path-type constraint" locked in-development files
+        texts = {"AGENTS.md template": (TPL / "AGENTS.md").read_text(),
+                 "BOOTSTRAP_PROMPT": init_cmd.BOOTSTRAP_PROMPT}
+        for name, t in texts.items():
+            with self.subTest(name):
+                self.assertIn("never-edit paths", t)
+                self.assertNotRegex(t, r"(?i)(mirror every|path-type constraints are mirrored)")
+
     def test_development_sections(self):
         t = (TPL / "DEVELOPMENT.md").read_text()
         heads = re.findall(r"^## (.+)$", t, re.M)
