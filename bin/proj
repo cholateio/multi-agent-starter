@@ -22,15 +22,13 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
-# 看板的欄序:(狀態值, 欄名, 預設收合)。done 與 archived 是「沒有事要做」的兩種狀態。
+# 看板的欄序:(狀態值, 欄名, 預設收合)。active 與 done 只差在有沒有待辦。
 COLUMNS = [
     ("active", "進行中", False),
-    ("idle", "維運中", False),
     ("done", "完成", True),
     ("archived", "封存", True),
 ]
 VALID_STATUSES = [key for key, _, _ in COLUMNS]
-CLOSED_STATUSES = {"done", "archived"}
 STALE_DAYS = 7
 NOTE_MAX = 60
 TODO_MAX = 5
@@ -104,8 +102,10 @@ def _check(name, data):
     for t in todo:
         if len(t) > TODO_ITEM_MAX:
             warn(f"{name}: todo「{t[:12]}…」{len(t)} 字(上限 {TODO_ITEM_MAX})")
-    if todo and isinstance(status, str) and status in CLOSED_STATUSES:
+    if todo and status in ("done", "archived"):
         warn(f"{name}: status 是 {status} 卻還有 {len(todo)} 條 todo——分類或待辦有一個不對")
+    elif status == "active" and not todo:
+        warn(f"{name}: status 是 active 卻沒有 todo——補上要做的事,或改成 done")
 
     for key in RETIRED_KEYS:
         if key in data:
@@ -317,7 +317,7 @@ h2{margin:0 0 12px;font-size:16px;font-weight:600;line-height:1.4}
 .n{margin-left:8px;font-weight:400;color:var(--mut)}
 h2 button{all:unset;box-sizing:border-box;cursor:pointer}
 h2 button:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:4px}
-.list{display:flex;flex-direction:column;gap:14px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
 .card{background:var(--card);border:1px solid var(--edge);border-radius:6px;padding:13px 16px 14px}
 .top{display:flex;align-items:baseline;gap:9px}
 h3{margin:0;font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}

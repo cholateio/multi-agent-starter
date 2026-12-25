@@ -48,7 +48,7 @@ T
 
 mk live-proj <<'T'
 name = "live-proj"
-status = "idle"
+status = "done"
 status_note = "每小時自動更新"
 updated = 2026-01-01
 todo = []
@@ -70,8 +70,8 @@ printf 'name = "broken\n' | mk broken-proj
 printf 'name = "\377"\n' | mk badutf-proj
 printf 'name = "weird-proj"\nstatus = ["active"]\n' | mk weird-proj
 printf 'name = "paused-proj"\nstatus = "paused"\n' | mk paused-proj
-printf 'name = "badtodo-proj"\nstatus = "idle"\ntodo = "寫成字串了"\n' | mk badtodo-proj
-printf 'name = "badpaid-proj"\nstatus = "idle"\npaid = "Supabase"\n' | mk badpaid-proj
+printf 'name = "badtodo-proj"\nstatus = "done"\ntodo = "寫成字串了"\n' | mk badtodo-proj
+printf 'name = "badpaid-proj"\nstatus = "done"\npaid = "Supabase"\n' | mk badpaid-proj
 
 mk rules-proj <<'T'
 name = "rules-proj"
@@ -102,12 +102,12 @@ status = "active"
 T
 mk bot-proj <<'T'
 name = "bot-proj"
-status = "idle"
+status = "done"
 updated = 2026-01-01
 T
 mk committerbot-proj <<'T'
 name = "committerbot-proj"
-status = "idle"
+status = "done"
 updated = 2026-01-01
 T
 
@@ -161,6 +161,7 @@ assert_contains "warn: note mixes in the next step" "$ERR" "rules-proj: status_n
 assert_contains "warn: too many todos" "$ERR" "rules-proj: todo 6 條(上限 5)"
 assert_contains "warn: over-long todo" "$ERR" "(上限 40)"
 assert_contains "warn: done with todos" "$ERR" "rules-proj: status 是 done 卻還有 6 條 todo"
+assert_contains "warn: active without todos" "$ERR" "today-proj: status 是 active 卻沒有 todo"
 assert_contains "warn: [commands] retired" "$ERR" "rules-proj: commands 已停用"
 assert_contains "warn: lang retired" "$ERR" "rules-proj: lang 已停用"
 assert_contains "warn: billing outside the enum" "$ERR" "billing '訂閱制' 不在"
@@ -203,12 +204,11 @@ assert_contains "html: path printed" "$OUT" "dashboard.html"
 
 # 欄:標題、順序、數量、收合
 HEADS="$(printf '%s\n' "$HTML" | sed 's/<h2>/\n&/g' | sed -n 's/^<h2>\(.*\)<\/h2>.*/\1/p' | sed 's/<[^>]*>/ /g' | xargs)"
-assert_eq "html: four columns with counts" "$HEADS" "進行中 7 維運中 5 完成 2 封存 1"
+assert_eq "html: three columns with counts" "$HEADS" "進行中 7 完成 7 封存 1"
 assert_contains "html: 完成 starts folded" "$HTML" '<section class="col fold"><h2><button aria-expanded="false" aria-controls="list-done">完成'
 assert_contains "html: 封存 starts folded" "$HTML" '<button aria-expanded="false" aria-controls="list-archived">封存'
 assert_contains "html: fold button is wired" "$HTML" 'classList.toggle("fold")'
 assert_contains "html: 進行中 is open" "$HTML" '<section class="col"><h2>進行中'
-assert_contains "html: 維運中 is open" "$HTML" '<section class="col"><h2>維運中'
 assert_contains "html: header counts open todos" "$HTML" '<p>還有 9 件事沒做完</p>'
 
 # 卡片:名稱、進度、待辦;每張卡落在對的欄
@@ -219,7 +219,7 @@ assert_contains "html: stale card is labelled" "$HTML" '<h3>good-proj</h3><span 
 names() { printf '%s\n' "$HTML" | sed 's/<section/\n&/g' | grep -F "id=\"list-$1\">" | grep -o '<h3>[^<]*</h3>' | sed 's/<[^>]*>//g' | xargs; }
 # 要修的排最前,再來是有待辦的;同一組內依 commit 新到舊,沒有 git 的沉底
 assert_eq "html: active column order" "$(names active)" "badutf-proj broken-proj paused-proj weird-proj good-proj xss-proj today-proj"
-assert_eq "html: idle column order" "$(names idle)" "live-proj committerbot-proj bot-proj badpaid-proj badtodo-proj"
+assert_eq "html: done column order" "$(names done)" "rules-proj live-proj committerbot-proj bot-proj badpaid-proj badtodo-proj done-proj"
 assert_contains "html: broken manifest says so" "$HTML" '<h3>broken-proj</h3><span class="tag">PROJECT.toml 讀不出來</span>'
 assert_contains "html: unknown status says so" "$HTML" '<h3>paused-proj</h3><span class="tag">status 不認得</span>'
 assert_not_contains "html: unregistered project hidden" "$HTML" "bare-proj"
@@ -260,13 +260,13 @@ assert_contains "open: a failed launch says so" "$OUT" "瀏覽器沒有打開"
 ROOT="$WORK/root2"; mkdir -p "$ROOT"
 mk day8-proj <<'T'
 name = "day8-proj"
-status = "idle"
+status = "done"
 updated = 2026-01-01
 T
 commit day8-proj 2026-01-09 T T
 mk onlybot-proj <<'T'
 name = "onlybot-proj"
-status = "idle"
+status = "done"
 updated = 2026-01-01
 T
 commit onlybot-proj 2026-03-01 "github-actions[bot]" "github-actions[bot]"

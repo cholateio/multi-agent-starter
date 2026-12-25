@@ -215,6 +215,8 @@ class TestLocalChecks(IsolatedTestCase):
         self.assertEqual([x.severity for x in f], ["HIGH"])
         self.assertIn("left-pad", f[0].snippet)
         f = checks(self.run_local(repo, ctx(tools={"osv-scanner": fake}, project_status="done")), "A12")
+        self.assertEqual([x.severity for x in f], ["HIGH"])
+        f = checks(self.run_local(repo, ctx(tools={"osv-scanner": fake}, project_status="archived")), "A12")
         self.assertEqual([x.severity for x in f], ["MEDIUM"])
         f = checks(self.run_local(repo, ctx(tools={})), "A12")
         self.assertEqual([x.severity for x in f], ["UNKNOWN"])

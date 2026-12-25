@@ -271,7 +271,8 @@ def a12(t, ctx, tracked):
                 bad.append(f"{p.get('name')}@{p.get('version')} ({max(scores):.1f})")
     if not bad:
         return []
-    deployed = ctx.project_status in (None, "active", "idle")
+    # done projects may still be live; only an archived one is known to be off
+    deployed = ctx.project_status != "archived"
     return [Finding(t.name, "A12", "HIGH" if deployed else "MEDIUM", locks[0], None,
                     f"{len(bad)} package(s) with CRITICAL/HIGH vulns: " + ", ".join(bad[:4]),
                     "upgrade the affected packages (osv-scanner scan source -r .)")]

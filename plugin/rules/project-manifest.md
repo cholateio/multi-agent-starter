@@ -7,18 +7,16 @@
 
 Session 結束前若本次工作觸發以下任一事件，更新它並把 `updated` 改成今天：
 
-- 專案換了階段 → `status`
 - 進度那句話不再是事實 → `status_note`
-- 做完一件待辦，或 owner 決定了一件新的 → `todo`
+- 做完一件待辦，或 owner 決定了一件新的 → `todo`，連帶更新 `status`
 - 新增或移除付費外部服務（SaaS / LLM API）→ `[[paid]]`
 
 更新前先對照實況（程式碼、部署、git log），不照抄舊內容。
 
-`status` 看「接下來有沒有人要動它」，不看做得多完整：
+`status` 只看有沒有待辦，不看做得多完整、有沒有在自動跑：
 
-- `active` 進行中：正在開發，或 owner 提了新想法等著做。
-- `idle` 維運中：上線且還在跑（排程、網站、常駐服務），平常不用動。
-- `done` 完成：做完了，不需要維運。
+- `active` 進行中：`todo` 有東西（含 owner 提了、還沒決定做不做的新想法）。
+- `done` 完成：`todo` 是空的。上線自走的網站和排程也算完成。
 - `archived` 封存：停用或放棄，不再回來。
 
 `status_note`：目前進度，**一句話、上限 60 字**。不寫下一步，不寫 bug 經過、數據、
@@ -26,8 +24,8 @@ commit hash（歸 LESSONS／commit message）。
 
 `todo`：真的要動手做的事，一件一條，**最多 5 條、每條 40 字**，用動詞開頭。
 不收「觀察」「待定」「有需求再開」，也不收 owner 說過不做的；沒有就寫 `[]`。
-長清單放專案的 `docs/backlog.md`。`done` 和 `archived` 不能有 `todo`：有就是分類或待辦
-其中一個不對。
+長清單放專案的 `docs/backlog.md`。`active` 必須有 `todo`，`done` 和 `archived` 不能有；
+對不上時 `proj` 會警告。
 
 `[[paid]]` 只給 `proj money` 看，不上網頁：
 

@@ -2,10 +2,10 @@
 # 只放現在的進度和還沒做完的事;內容不再是事實時就改,並更新 updated。
 
 name = "[專案名]"
-status = "active"          # active 進行中 | idle 維運中 | done 完成 | archived 封存
+status = "active"          # active 還有待辦 | done 沒有待辦 | archived 停用
 status_note = "[目前進度]"  # 一句話、上限 60 字
 updated = 2026-12-26       # 最後一次人工確認本檔內容的日期
-todo = []                  # 真的要動手的事,一件一條,最多 5 條;done / archived 必須是空的
+todo = ["[要做的第一件事]"]  # 真的要動手的事,一件一條,最多 5 條;做完就清空並改 done
 
 # 每個付費/可能付費的外部服務一節 [[paid]];完全沒有就整段刪掉。只給 `proj money` 看
 # [[paid]]
