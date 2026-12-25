@@ -156,6 +156,21 @@ if [[ -f "$VERIFY_NOTE_FILE" && ! -L "$VERIFY_NOTE_FILE" ]]; then
 ${VERIFY_NOTE}"
 fi
 
+# v5.5 wrap-up trigger: the rule "update PROJECT.toml before the session ends"
+# sat in context and was still skipped, so the owner's own command carries the
+# checklist in. A false hit costs one ignorable line and a miss costs the whole
+# wrap-up, so only clauses that ask about or recall past wrap-ups are masked.
+# Fullwidth punctuation becomes "." first: the gap class is ASCII-only (see the
+# descriptive-context guard above).
+WRAP=$(echo "$PROMPT_LOWER" | sed -E \
+  -e 's/(，|。|？|！|；|、|：)/./g' \
+  -e 's/(為何|為什麼|怎麼|之前|前面|以前|上次|每次|常常)[^.;!?,]{0,45}收尾//g' \
+  -e "s/(how|why|when|last time|always|don't|do not|never)[a-z ]{0,24}wrap(ping|ped)?[ -]?(it |this |things )?up//g")
+if echo "$WRAP" | grep -qE '收尾|(^|[^a-z])wrap (it |this |things |everything )?up([^a-z]|$)'; then
+    CTX="${CTX}
+KIT_WRAP_UP: the owner asks to wrap up (收尾). When the work itself is done, invoke the /kit:wrap-up skill and follow its whole checklist (clean up, align docs, update PROJECT.toml, verify, push per the owner's git rules) before the final reply. If the message only mentions wrapping up, ignore this line."
+fi
+
 jq -n --arg ctx "$CTX" \
   '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $ctx}}'
 

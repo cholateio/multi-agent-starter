@@ -76,6 +76,11 @@ hasf3 "P0-3: /kit:ui-conventions tells you to ask before adding structure" plugi
 hasf3 "P0-3: dispatch implementation template asks for kit delta" plugin/skills/dispatch/SKILL.md "kit delta"
 hasf3 "P0-3: judgment R2 points at the 驗收卡" plugin/skills/judgment/SKILL.md "R2.6"
 
+# v5.5: /kit:wrap-up keeps its deletion boundary and the manifest step
+WU=plugin/skills/wrap-up/SKILL.md
+for needle in "先看內容，全部列在一起問 owner **一次**" "還在保護現有功能的一律留著" "## 4. 更新 \`PROJECT.toml\`" "只改已經不對的事實" "沒有就寫「沒有」"; do
+  hasf3 "v5.5: /kit:wrap-up carries $needle" "$WU" "$needle"; done
+
 # P0-4 (kit 5.2): the reviewer gets a brief + rubric, and the brief never rides a command line
 hasf() { if grep -qF -- "$3" "$2" 2>/dev/null; then pass "$1"; else fail "$1" "missing [$3] in $2"; fi; }
 RS=plugin/skills/review/SKILL.md

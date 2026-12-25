@@ -1262,6 +1262,20 @@ assert_not_contains "h3: reported speech skip phrase not classified (codex findi
 ct_ctx "請走完整流程"
 assert_contains "h3: imperative zh full phrase still classifies" "$CTX" "explicit_full"
 
+# v5.5 wrap-up trigger: phrasing taken from real owner messages
+for p in "收尾" "棒，可以收尾了。" "跳過審查，推送並收尾" "已經沒有要做的事了，收尾，感謝你" \
+         "為何測試會紅？修好之後就收尾" "looks good, wrap up" "please wrap this up"; do
+  ct_ctx "$p"; assert_contains "h3: wrap-up fires on: $p" "$CTX" "KIT_WRAP_UP"
+done
+assert_contains "h3: wrap-up names the skill" "$CTX" "/kit:wrap-up"
+for p in "為何收尾審查檢查要我明確同意才能過?" "是說我前面明明提過超多次收尾和清洗" "how does wrapping up work" \
+         "don't wrap up yet" "add a gift wrapper upload form"; do
+  ct_ctx "$p"; assert_not_contains "h3: wrap-up silent on: $p" "$CTX" "KIT_WRAP_UP"
+done
+ct_ctx "直接做，做完收尾"
+assert_contains "h3: wrap-up and explicit_skip coexist" "$CTX" "explicit_skip"
+assert_contains "h3: ...in the same context" "$CTX" "KIT_WRAP_UP"
+
 # descriptive size words are NOT explicit overrides (round 1, P2)
 ct_ctx "this should be a small change in the auth middleware"
 assert_not_contains "h3: descriptive 'small change' does not opt out" "$CTX" "TASK_CLASSIFICATION"

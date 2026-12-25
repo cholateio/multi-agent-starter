@@ -273,7 +273,7 @@ agent，就把它變成確定性檢查，而不是在 AGENTS.md 多寫一行。
 TOML 等價寫法、文件白名單）；程式審抓到的是實作層的（prepare/test/cleanup 的假綠、PID 重用、review 證據
 殘留）。`kit verify` 第一次跑自己，就抓到新 hook 沒有執行權限、以及一條把子指令清單寫死的測試。
 
-### v5.3–v5.4（當前）：專案總覽只回答兩件事
+### v5.3–v5.4：專案總覽只回答兩件事
 
 manifest 體系（v4.4–v4.7）讓狀態機器可讀，也加了形狀檢查，但一次實際盤點發現 21 份裡有 12 份的
 **分類是錯的**：形狀都合規，內容不是事實。三個修正：
@@ -290,6 +290,16 @@ manifest 體系（v4.4–v4.7）讓狀態機器可讀，也加了形狀檢查，
 
 教訓：**形狀檢查證明不了內容是真的。** 能機器查的矛盾（完成卻有待辦、commit 比 manifest 新）要查；其餘
 只能在規則裡要求「更新前先對照實況」。
+
+### v5.5（當前）：收尾是一份清單，由 owner 的那句話帶進來
+
+「session 結束前更新 `PROJECT.toml`」早就在常駐規則裡。粗略統計 owner 兩個多月內 20 多次說「收尾」，約 7 次
+之後沒有動過 manifest；該清什麼則散落在各專案的記憶裡，換一個專案就失效。session 沒有明確的結束點，規則等不到
+觸發的時機，但 owner 會親口說那個時機。所以 `/kit:wrap-up` 放完整清單，`classify-task.sh` 在 prompt 出現「收尾」
+時點名它。
+
+兩個取捨：誤觸只多一行可忽略的提示，漏觸則整份清單都沒跑，所以只濾掉「為何／之前／每次…收尾」這類句子；不加
+Stop gate 強制，等這一版真的又漏了再說。刪除的界線以「救不救得回來」劃分，不以「像不像垃圾」。
 
 ## 三、角色設計
 
@@ -355,7 +365,7 @@ v3 引入兩個 hooks，v3.3 補上第三個，v4.0 加到五個，v5.2 加第�
 
 - `session-start.sh`（SessionStart）：廣播 kit context（profile、marker 路徑）
   + 記 review gate 的 git baseline（v3.3）+ compact/resume 重錨定（v4.0）
-- `classify-task.sh`（UserPromptSubmit）：只認明確修飾語（v3.3 起移除啟發式）
+- `classify-task.sh`（UserPromptSubmit）：只認明確修飾語（v3.3 起移除啟發式）；v5.5 起看到「收尾」會點名 `/kit:wrap-up`
 - `verify-final-review.sh`（Stop）：強制最終 review（profile-aware；v3.3 起
   含 commit 盲區修復與 content-hash 認證；v4.0 起只認含證據行的 marker）
 - `protect-paths.sh`（PreToolUse，v4.0）：專案禁區 deterministic hard-deny；

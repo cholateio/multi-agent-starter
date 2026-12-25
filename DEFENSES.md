@@ -45,6 +45,8 @@ smoke test 把關(cap 20480B,v4.9 起附棘輪公式:瘦身後下修至實際值
   (subagent 只繼承 session 啟動時的指令快照,是弱執行員規則唯一保證送達
   的載體);新增驗收 read-back 模板,附**四種造假模式清單**(無證據宣稱、
   跳過的檢查、發明的路徑/數據、被弱化的斷言)。
+- **收尾清單點名**(`classify-task.sh`,v5.5)——prompt 出現「收尾」/「wrap up」就注入一行 `KIT_WRAP_UP`,
+  要求跑 `/kit:wrap-up`。是提示不是 gate:模型仍可能跳過;家目錄這類沒有 `kit.toml` 的地方不觸發。
 - **classify-task 只認明確修飾語**——移除關鍵字啟發式(button→small、
   refactor→large 判斷力不如模型本身)。只認祈使句 `直接做`/`完整流程`,
   其餘一律交給模型自判。**harness 不搶模型比它強的判斷**。v4.3 加
