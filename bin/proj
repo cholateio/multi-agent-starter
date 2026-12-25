@@ -353,7 +353,7 @@ def _e(s):
 
 
 def _collect(root):
-    """看板的資料列,依最後 commit 新到舊。沒有 PROJECT.toml 的不收(用 `proj` 點名)。
+    """看板的資料列:有待辦的在前,其次依最後 commit 新到舊。沒有 PROJECT.toml 的不收(用 `proj` 點名)。
     讀不出來或 status 不認得的放第一欄最前面並標明:那是要修的錯誤,不能默默消失。"""
     rows = []
     for d in find_projects(root):
@@ -383,6 +383,7 @@ def _collect(root):
         })
     rows.sort(key=lambda r: r["name"])
     rows.sort(key=lambda r: r["commit"] or datetime.date.min, reverse=True)
+    rows.sort(key=lambda r: not r["todo"])
     rows.sort(key=lambda r: not r["invalid"])
     return rows
 

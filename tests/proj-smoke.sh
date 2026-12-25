@@ -217,8 +217,8 @@ assert_contains "html: no empty todo list" "$HTML" '<p>每小時自動更新</p>
 assert_contains "html: commit date on the card" "$HTML" '<time datetime="2026-01-08" title="最後 commit 2026-01-08">1/8</time>'
 assert_contains "html: stale card is labelled" "$HTML" '<h3>good-proj</h3><span class="tag">可能過時</span>'
 names() { printf '%s\n' "$HTML" | sed 's/<section/\n&/g' | grep -F "id=\"list-$1\">" | grep -o '<h3>[^<]*</h3>' | sed 's/<[^>]*>//g' | xargs; }
-# 要修的排最前,其餘依 commit 新到舊,沒有 git 的沉底
-assert_eq "html: active column order" "$(names active)" "badutf-proj broken-proj paused-proj weird-proj today-proj good-proj xss-proj"
+# 要修的排最前,再來是有待辦的;同一組內依 commit 新到舊,沒有 git 的沉底
+assert_eq "html: active column order" "$(names active)" "badutf-proj broken-proj paused-proj weird-proj good-proj xss-proj today-proj"
 assert_eq "html: idle column order" "$(names idle)" "live-proj committerbot-proj bot-proj badpaid-proj badtodo-proj"
 assert_contains "html: broken manifest says so" "$HTML" '<h3>broken-proj</h3><span class="tag">PROJECT.toml 讀不出來</span>'
 assert_contains "html: unknown status says so" "$HTML" '<h3>paused-proj</h3><span class="tag">status 不認得</span>'
