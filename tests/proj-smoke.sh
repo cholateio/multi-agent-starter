@@ -206,6 +206,7 @@ HEADS="$(printf '%s\n' "$HTML" | sed 's/<h2>/\n&/g' | sed -n 's/^<h2>\(.*\)<\/h2
 assert_eq "html: four columns with counts" "$HEADS" "進行中 7 維運中 5 完成 2 封存 1"
 assert_contains "html: 完成 starts folded" "$HTML" '<section class="col fold"><h2><button aria-expanded="false" aria-controls="list-done">完成'
 assert_contains "html: 封存 starts folded" "$HTML" '<button aria-expanded="false" aria-controls="list-archived">封存'
+assert_contains "html: fold button is wired" "$HTML" 'classList.toggle("fold")'
 assert_contains "html: 進行中 is open" "$HTML" '<section class="col"><h2>進行中'
 assert_contains "html: 維運中 is open" "$HTML" '<section class="col"><h2>維運中'
 assert_contains "html: header counts open todos" "$HTML" '<p>還有 9 件事沒做完</p>'
@@ -241,7 +242,7 @@ assert_not_contains "html: todo markup not raw" "$HTML" "<img onerror"
 WSLBIN="$WORK/wsl-bin"; mkdir -p "$WSLBIN"; cp -P "$BARE"/* "$WSLBIN/"
 cat > "$WSLBIN/wslpath" <<'T'
 #!/bin/sh
-printf '%s\n' "Z:\o'brien\dashboard.html"
+printf '%s\n' "Z:\o'brien’s\dashboard.html"
 T
 cat > "$WSLBIN/powershell.exe" <<T
 #!/bin/sh
@@ -249,11 +250,61 @@ printf '%s|' "\$@" > "$WORK/ps-args"
 T
 chmod +x "$WSLBIN/wslpath" "$WSLBIN/powershell.exe"
 html "$WSLBIN"
-assert_eq "open: Start-Process with a quoted path" "$(cat "$WORK/ps-args" 2>/dev/null)" "-NoProfile|-Command|Start-Process 'Z:\\o''brien\\dashboard.html'|"
+assert_eq "open: Start-Process with a quoted path" "$(cat "$WORK/ps-args" 2>/dev/null)" "-NoProfile|-Command|Start-Process 'Z:\\o''brien’’s\\dashboard.html'|"
 printf '#!/bin/sh\nexit 1\n' > "$WSLBIN/powershell.exe"
 html "$WSLBIN"
 assert_eq "open: a failed launch does not fail the command" "$CODE" "0"
 assert_contains "open: a failed launch says so" "$OUT" "瀏覽器沒有打開"
+
+# --- 第二組 fixture:邊界值與更怪的壞資料 ---
+ROOT="$WORK/root2"; mkdir -p "$ROOT"
+mk day8-proj <<'T'
+name = "day8-proj"
+status = "idle"
+updated = 2026-01-01
+T
+commit day8-proj 2026-01-09 T T
+mk onlybot-proj <<'T'
+name = "onlybot-proj"
+status = "idle"
+updated = 2026-01-01
+T
+commit onlybot-proj 2026-03-01 "github-actions[bot]" "github-actions[bot]"
+mk shape-proj <<'T'
+name = "<b>shape</b>"
+status = "archived"
+status_note = "這一句進度故意寫得很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長"
+updated = "2026-01-01"
+todo = ["還有一件"]
+[[paid]]
+service = "Database (PostgreSQL)"
+billing = "free-tier"
+[[paid]]
+service = "A Service Name That Is Far Too Long"
+billing = "月費"
+monthly_est = "US$1/月，另外這裡還夾帶了一大段怎麼算出來的說明文字，遠遠超過四十個字的上限了"
+T
+python3 -c 'print("status = \"active\"\nx = " + "[" * 5000 + "]" * 5000)' | mk nested-proj
+mkdir "$ROOT/locked-proj"; chmod 000 "$ROOT/locked-proj"
+BADDIR="$ROOT/"$'raw\xff-proj'; mkdir "$BADDIR"; printf 'status = "active"\nupdated = 2026-01-01\n' > "$BADDIR/PROJECT.toml"
+run
+assert_eq "edge: exit 0" "$CODE" "0"
+assert_not_contains "edge: no traceback leaks" "$ERR" "Traceback"
+assert_contains "edge: 8 days is stale" "$(row day8-proj)" "⚠"
+assert_not_contains "edge: a bot-only history is never stale" "$(row onlybot-proj)" "⚠"
+assert_contains "edge: over-nested manifest flagged" "$(row nested-proj)" "manifest 損壞"
+assert_contains "warn: archived with todos" "$ERR" "shape-proj: status 是 archived 卻還有 1 條 todo"
+assert_contains "warn: over-long note" "$ERR" "(上限 60)"
+assert_contains "warn: updated is not a date" "$ERR" "shape-proj: updated 要是日期"
+assert_contains "warn: service with an explanation" "$ERR" "含括號說明"
+assert_contains "warn: over-long service" "$ERR" "(上限 24)"
+assert_contains "warn: over-long monthly_est" "$ERR" "(上限 40)"
+html "$BARE"
+assert_eq "edge html: exit 0" "$CODE" "0"
+assert_not_contains "edge html: no traceback leaks" "$OUT" "Traceback"
+assert_contains "edge html: project name escaped" "$HTML" "<h3>&lt;b&gt;shape&lt;/b&gt;</h3>"
+assert_contains "edge html: undecodable directory name still gets a card" "$HTML" "<h3>raw?-proj</h3>"
+chmod 700 "$ROOT/locked-proj"
 
 echo
 echo "passed $PASS_COUNT, failed $FAIL_COUNT"

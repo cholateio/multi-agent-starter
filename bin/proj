@@ -53,9 +53,15 @@ def find_projects(root):
     except OSError as e:
         warn(f"無法讀取 {root}: {e}")
         return []
-    return [d for d in entries
-            if d.is_dir() and not d.name.startswith(".")
-            and ((d / ".git").exists() or (d / "PROJECT.toml").is_file())]
+    return [d for d in entries if not d.name.startswith(".") and _is_project(d)]
+
+
+def _is_project(d):
+    try:
+        return d.is_dir() and ((d / ".git").exists() or (d / "PROJECT.toml").is_file())
+    except OSError as e:
+        warn(f"無法讀取 {d}: {e}")
+        return False
 
 
 def load_manifest(d):
@@ -67,7 +73,7 @@ def load_manifest(d):
     try:
         with open(p, "rb") as f:
             data = tomllib.load(f)
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError, RecursionError) as e:
         return None, str(e)
     _check(d.name, data)
     return data, None
@@ -77,6 +83,10 @@ def _check(name, data):
     status = data.get("status")
     if status not in VALID_STATUSES:
         warn(f"{name}: status {status!r} 不在 {VALID_STATUSES}")
+
+    # datetime 是 date 的子類別
+    if not isinstance(data.get("updated"), datetime.date):
+        warn(f"{name}: updated 要是日期(updated = 2026-01-31,不加引號)——沒有它就判斷不了過時")
 
     note = data.get("status_note")
     if isinstance(note, str):
@@ -137,16 +147,15 @@ def _paid(data):
 
 def last_commit_date(d):
     """最後一個人為 commit 的日期。排程機器人每天推的 commit 不代表有人在做這個專案,
-    作者或 committer 帶 [bot] 都跳過;往回 1000 筆都是機器人就用最新那筆。"""
+    作者或 committer 帶 [bot] 都跳過;全是機器人就當成沒有。"""
     if not (d / ".git").exists():
         return None
     try:
-        r = subprocess.run(["git", "-C", str(d), "log", "-1000", "--format=%cs%x09%an%x09%cn"],
+        r = subprocess.run(["git", "-C", str(d), "log", "--format=%cs%x09%an%x09%cn"],
                            capture_output=True, text=True, errors="replace", timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    lines = r.stdout.splitlines()
-    human = next((x for x in lines if "[bot]" not in x), lines[0] if lines else "")
+    human = next((x for x in r.stdout.splitlines() if "[bot]" not in x), "")
     try:
         return datetime.date.fromisoformat(human.split("\t")[0])
     except ValueError:
@@ -427,7 +436,8 @@ def _open_in_browser(path):
         win = r.stdout.strip() if r.returncode == 0 else ""
         if not win:
             return
-        quoted = win.replace("'", "''")
+        # PowerShell 把彎引號也當成單引號
+        quoted = re.sub("(['\u2018-\u201b])", r"\1\1", win)
         r = subprocess.run([exe, "-NoProfile", "-Command", f"Start-Process '{quoted}'"],
                            capture_output=True, timeout=20)
         if r.returncode != 0:
@@ -441,7 +451,8 @@ def cmd_html(root):
     out = Path.home() / ".local" / "share" / "proj" / "dashboard.html"
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(_render_html(rows, datetime.datetime.now()), encoding="utf-8")
+        out.write_text(_render_html(rows, datetime.datetime.now()),
+                       encoding="utf-8", errors="replace")
     except OSError as e:
         warn(f"無法寫入 {out}: {e}")
         return 1

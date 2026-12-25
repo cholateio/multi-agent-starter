@@ -171,7 +171,7 @@ def open_in_browser(path) -> None:
         win = r.stdout.strip() if r.returncode == 0 else ""
         if not win:
             return
-        quoted = win.replace("'", "''")
+        quoted = re.sub("(['\u2018-\u201b])", r"\1\1", win)
         _subprocess.run([exe, "-NoProfile", "-Command", f"Start-Process '{quoted}'"], capture_output=True, timeout=20)
     except (OSError, _subprocess.TimeoutExpired):
         pass

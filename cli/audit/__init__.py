@@ -47,7 +47,7 @@ def _status(path: Path | None):
     try:
         with (path / "PROJECT.toml").open("rb") as f:
             return tomllib.load(f).get("status")
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):
         return None
 
 
