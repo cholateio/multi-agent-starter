@@ -163,17 +163,15 @@ def open_in_browser(path) -> None:
     """Copied from bin/proj _open_in_browser (D16: no import across tools)."""
     if _os.environ.get("KIT_NO_OPEN"):
         return
-    exe = _shutil.which("explorer.exe")
+    exe = _shutil.which("powershell.exe")
     if exe is None:
         return
     try:
         r = _subprocess.run(["wslpath", "-w", str(path)], capture_output=True, text=True, timeout=5)
         win = r.stdout.strip() if r.returncode == 0 else ""
-    except (OSError, _subprocess.TimeoutExpired):
-        win = ""
-    if not win:
-        return
-    try:
-        _subprocess.run([exe, win], timeout=10)
+        if not win:
+            return
+        quoted = win.replace("'", "''")
+        _subprocess.run([exe, "-NoProfile", "-Command", f"Start-Process '{quoted}'"], capture_output=True, timeout=20)
     except (OSError, _subprocess.TimeoutExpired):
         pass

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""proj — 跨專案 PROJECT.toml 彙總(kit v4.4)。
+"""proj — 跨專案 PROJECT.toml 總覽。
 
 用法:
-  proj              全專案總覽表格(狀態/說明/付費服務/最後 commit)
-  proj <name>       單一專案完整資訊(起始指令可直接複製)
+  proj              全專案總覽表格(狀態/進度/待辦數/最後 commit)
+  proj <name>       單一專案完整資訊(含待辦與付費服務)
   proj money        只列有付費服務的專案,每服務一列
   proj remote       gh repo list 對照本機,列出未 clone 的 repo
-  proj html         產出視覺化 HTML dashboard,WSL 自動開瀏覽器
+  proj html         產出總覽看板(自包含 HTML),WSL 自動開瀏覽器
 
 掃描根目錄: $PROJ_ROOT(預設 $HOME)第一層子目錄中,有 .git 或
 PROJECT.toml 者視為專案。Python 3.11+,零第三方依賴。
@@ -22,25 +22,24 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
-# idle = 上線自走、無人開發、等訊號或新需求。與 active（有人正在動它）、
-# paused（擱置，連跑都不跑了）、done（結案，不再動）都不同——它還活著、還在花錢。
-VALID_STATUSES = {"active", "mvp", "idle", "done", "paused", "abandoned"}
-STALE_DAYS = 30
-# status_note 每段字數上限。基準：life-tracker 的 27|25 字就足以說清楚進度與下一步。
-NOTE_SEG_MAX = 60
-# service 名稱上限。基準：「Google Cloud Storage」20 字,已是最長的真實服務名。
+# 看板的欄序:(狀態值, 欄名, 預設收合)。done 與 archived 是「沒有事要做」的兩種狀態。
+COLUMNS = [
+    ("active", "進行中", False),
+    ("idle", "維運中", False),
+    ("done", "完成", True),
+    ("archived", "封存", True),
+]
+VALID_STATUSES = [key for key, _, _ in COLUMNS]
+CLOSED_STATUSES = {"done", "archived"}
+STALE_DAYS = 7
+NOTE_MAX = 60
+TODO_MAX = 5
+TODO_ITEM_MAX = 40
+RETIRED_KEYS = ("commands", "lang")
 SERVICE_MAX = 24
-# billing 是封閉枚舉——_paid_bucket() 對認不得的值一律當「按用量」,所以一個
-# 自由發揮的值（"訂閱制"）會讓固定月費**靜默掉進錯的桶子**,在花錢總覽裡消失。
 VALID_BILLING = {"按用量", "月費", "年費", "free-tier"}
-# monthly_est 字數上限。只放金額與用量（"NT$100/月;Actions 用量估 1000+ 分/月"）——
-# 怎麼算出來的、確認日期、月上限設定,全歸 TOML 註解。表格欄位不是註腳。
 MONTHLY_EST_MAX = 40
-# 指令長度上限。基準:2026-07-24 機隊量測中位數 24 字,超過 80 的只有一條(某專案的
-# 120 字長指令,含兩個 $(date) 展開)——那種長度該包成腳本再收錄,不是貼進 manifest。
-COMMAND_MAX = 80
-# monthly_est 只放金額與用量。確認日期("user 2026-07-11 確認")與算法依據是收據,
-# 歸 TOML 註解——規則本來就這樣寫,但長期只有長度被執法、成分沒有,所以違規值長期存活。
+# 確認日期與算法依據是收據,歸 TOML 註解;monthly_est 只放金額與用量
 _EST_RECEIPT = re.compile(r"\d{4}-\d{2}-\d{2}|確認")
 
 
@@ -60,108 +59,96 @@ def find_projects(root):
 
 
 def load_manifest(d):
-    """回傳 (data, err): 無檔 (None, None);壞檔 (None, str);正常 (dict, None)。"""
+    """回傳 (data, err): 無檔 (None, None);壞檔 (None, str);正常 (dict, None)。
+    內容不合規只 warn 不擋:一個專案的壞欄位不能弄掛整份總覽。"""
     p = d / "PROJECT.toml"
     if not p.is_file():
         return None, None
     try:
         with open(p, "rb") as f:
             data = tomllib.load(f)
-    except (tomllib.TOMLDecodeError, OSError) as e:
+    except (ValueError, OSError) as e:
         return None, str(e)
+    _check(d.name, data)
+    return data, None
+
+
+def _check(name, data):
     status = data.get("status")
-    if status is not None and (not isinstance(status, str)
-                               or status not in VALID_STATUSES):
-        warn(f'{d.name}: status "{status}" 不在 {sorted(VALID_STATUSES)},照列')
+    if status not in VALID_STATUSES:
+        warn(f"{name}: status {status!r} 不在 {VALID_STATUSES}")
 
-    # status_note 的形狀檢查。規則（rules/project-manifest.md）本來就寫著「固定兩段、
-    # 以分號隔開,細節歸 LESSONS / commit message」,但 2026-07-13 實測 12 個專案有 11 個
-    # 違反——全靠模型自律的規則不會被遵守,因為每次都覺得「這個細節很重要」。
-    # 這裡不擋、只吵：dashboard 是拿來掃一眼的,一段 60 字以上就不是「一句話」了。
     note = data.get("status_note")
-    if isinstance(note, str) and note:
-        segs = note.split(";")
-        if len(segs) != 2:
-            warn(f"{d.name}: status_note 應為「目前進度;下一步」兩段,實際 {len(segs)} 段")
-        for i, s in enumerate(segs):
-            if len(s) > NOTE_SEG_MAX:
-                warn(f"{d.name}: status_note 第 {i+1} 段 {len(s)} 字 "
-                     f"(上限 {NOTE_SEG_MAX})——細節歸 LESSONS / commit message")
+    if isinstance(note, str):
+        if ";" in note or "；" in note:
+            warn(f"{name}: status_note 只寫目前進度一句話,要做的事放 todo")
+        if len(note) > NOTE_MAX:
+            warn(f"{name}: status_note {len(note)} 字(上限 {NOTE_MAX})"
+                 f"——細節歸 LESSONS / commit message")
 
-    # commands 可能是合法 TOML 但不是 table(`commands = ["echo hi"]`)。這裡是 cmd_list
-    # 也會走的路徑,直接 .items() 會讓**一個**專案的壞欄位炸掉整份跨專案總覽。
-    cmds = data.get("commands")
-    if cmds is not None and not isinstance(cmds, dict):
-        warn(f"{d.name}: commands 不是 table(得是 `key = \"指令\"`),整段忽略")
-        cmds = None
-    for k, v in (cmds or {}).items():
-        if isinstance(v, str) and len(v) > COMMAND_MAX:
-            warn(f"{d.name}: 指令 {k} {len(v)} 字(上限 {COMMAND_MAX})"
-                 f"——包成腳本再收錄,卡片一行放不下")
+    if "todo" in data and not _is_str_list(data["todo"]):
+        warn(f'{name}: todo 要寫成字串清單(todo = ["…"])')
+    todo = _todo(data)
+    if len(todo) > TODO_MAX:
+        warn(f"{name}: todo {len(todo)} 條(上限 {TODO_MAX})——長清單放 docs/backlog.md")
+    for t in todo:
+        if len(t) > TODO_ITEM_MAX:
+            warn(f"{name}: todo「{t[:12]}…」{len(t)} 字(上限 {TODO_ITEM_MAX})")
+    if todo and isinstance(status, str) and status in CLOSED_STATUSES:
+        warn(f"{name}: status 是 {status} 卻還有 {len(todo)} 條 todo——分類或待辦有一個不對")
 
-    # service 只放**服務名稱**,不放說明。括號幾乎必然是說明（"Supabase (PostgreSQL)"、
-    # "GitHub Pro（repo 已轉 private → ...）"）,而 badge 是拿來一眼認出服務的,不是拿來讀的。
-    # 說明降級成 TOML 註解,或寫進 monthly_est / cancel——那裡本來就該有。
-    for p in data.get("paid", []):
+    for key in RETIRED_KEYS:
+        if key in data:
+            warn(f"{name}: {key} 已停用,proj 不再讀——刪掉它(指令寫在專案自己的文件)")
+
+    for p in _paid(data):
         s = p.get("service")
         if not isinstance(s, str) or not s:
             continue
         if "(" in s or "（" in s:
-            warn(f'{d.name}: service "{s}" 含括號說明——只放服務名,說明歸註解')
+            warn(f'{name}: service "{s}" 含括號說明——只放服務名,說明歸註解')
         elif len(s) > SERVICE_MAX:
-            warn(f'{d.name}: service "{s}" {len(s)} 字(上限 {SERVICE_MAX})——只放服務名')
+            warn(f'{name}: service "{s}" {len(s)} 字(上限 {SERVICE_MAX})——只放服務名')
         b = p.get("billing")
-        if b is not None and b not in VALID_BILLING:
-            warn(f'{d.name}: {s} 的 billing "{b}" 不在 {sorted(VALID_BILLING)}'
-                 f'——會被當成「按用量」,固定月費就從花錢總覽消失了')
+        if b is not None and (not isinstance(b, str) or b not in VALID_BILLING):
+            warn(f"{name}: {s} 的 billing {b!r} 不在 {sorted(VALID_BILLING)}")
         m = p.get("monthly_est")
         if isinstance(m, str) and len(m) > MONTHLY_EST_MAX:
-            warn(f"{d.name}: {s} 的 monthly_est {len(m)} 字(上限 {MONTHLY_EST_MAX})"
+            warn(f"{name}: {s} 的 monthly_est {len(m)} 字(上限 {MONTHLY_EST_MAX})"
                  f"——只放金額與用量,算法與依據歸註解")
         if isinstance(m, str) and _EST_RECEIPT.search(m):
-            warn(f"{d.name}: {s} 的 monthly_est 夾了確認日期／算法依據"
+            warn(f"{name}: {s} 的 monthly_est 夾了確認日期／算法依據"
                  f"——只放金額與用量,收據歸 TOML 註解")
-    return data, None
 
 
-def _commands(data):
-    """commands 必須是 table;不是就當成沒有(load_manifest 已 warn 過,這裡不重複吵)。"""
-    c = data.get("commands")
-    return c if isinstance(c, dict) else {}
+def _is_str_list(v):
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
-def _langs(data, d):
-    """程式語言 tag,hybrid:manifest 的 `lang = [...]` 覆蓋 > 根目錄標記檔自動偵測。
-    偵測只看根標記檔(不走檔案樹,快且不受 node_modules 汙染);同時命中多個 = 多語專案,
-    全列出不挑一個。偵測不到(如純 shell 的 kit repo)就空白,由 manifest 補 `lang` 覆蓋。"""
-    lang = data.get("lang") if isinstance(data, dict) else None
-    if isinstance(lang, list):
-        return [str(x) for x in lang]
-    langs = []
-    has = lambda *names: any((d / n).is_file() for n in names)
-    if has("pyproject.toml", "requirements.txt", "setup.py"):
-        langs.append("Python")
-    if has("package.json"):
-        langs.append("TypeScript" if has("tsconfig.json") else "JavaScript")
-    if has("go.mod"):
-        langs.append("Go")
-    if has("Cargo.toml"):
-        langs.append("Rust")
-    if has("pom.xml", "build.gradle", "build.gradle.kts"):
-        langs.append("Java")
-    return langs
+def _todo(data):
+    v = data.get("todo")
+    return [x for x in v if x.strip()] if _is_str_list(v) else []
+
+
+def _paid(data):
+    v = data.get("paid")
+    return [p for p in v if isinstance(p, dict)] if isinstance(v, list) else []
 
 
 def last_commit_date(d):
+    """最後一個人為 commit 的日期。排程機器人每天推的 commit 不代表有人在做這個專案,
+    作者或 committer 帶 [bot] 都跳過;往回 1000 筆都是機器人就用最新那筆。"""
     if not (d / ".git").exists():
         return None
     try:
-        r = subprocess.run(["git", "-C", str(d), "log", "-1", "--format=%cs"],
-                           capture_output=True, text=True, timeout=10)
+        r = subprocess.run(["git", "-C", str(d), "log", "-1000", "--format=%cs%x09%an%x09%cn"],
+                           capture_output=True, text=True, errors="replace", timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
+    lines = r.stdout.splitlines()
+    human = next((x for x in lines if "[bot]" not in x), lines[0] if lines else "")
     try:
-        return datetime.date.fromisoformat(r.stdout.strip())
+        return datetime.date.fromisoformat(human.split("\t")[0])
     except ValueError:
         return None
 
@@ -186,31 +173,6 @@ def pad(s, width):
     return s + " " * (width - disp_width(s))
 
 
-# 卡片欄位的顯示上限(顯示格數,CJK 算 2)。manifest 端也有上限並會 warn,但渲染端必須
-# 自保:dashboard 的整齊度不能綁在 15 個專案的資料紀律上(2026-07-24 量測:monthly_est
-# 1-41 字、指令 14-120 字)。截斷只影響顯示,複製 payload 永遠完整。
-# 34 是量出來的,不是猜的:1440px 三欄卡的指令值欄約 250px(key 欄與複製鈕先吃掉一截),
-# 12px 等寬字約 34 格/行。折行的指令是卡片最大的視覺噪音來源,所以寧可截短——
-# 完整值在 title 與複製 payload 裡,`proj <name>` 也照印全文。
-CARD_CMD_MAX = 34
-
-
-def _clamp(s, width):
-    """回傳 (顯示字串, title)。未截斷時 title 為空字串——沒截斷就不掛 title,
-    否則整片 hover 提示變成噪音。"""
-    s = str(s)
-    if disp_width(s) <= width:
-        return s, ""
-    out, used = [], 0
-    for ch in s:
-        w = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-        if used + w > width - 1:
-            break
-        out.append(ch)
-        used += w
-    return "".join(out) + "…", s
-
-
 def print_table(headers, rows):
     widths = [disp_width(h) for h in headers]
     for r in rows:
@@ -225,16 +187,6 @@ def print_table(headers, rows):
     emit(["-" * w for w in widths])
     for r in rows:
         emit(r)
-
-
-def paid_summary(data):
-    parts = []
-    for p in data.get("paid", []):
-        name = str(p.get("service", "?"))
-        if str(p.get("billing", "")) != "free-tier":
-            name = "$" + name
-        parts.append(name)
-    return ", ".join(parts)
 
 
 def cmd_list(root):
@@ -253,8 +205,8 @@ def cmd_list(root):
             if is_stale(data, cdate):
                 status += " ⚠"
             rows.append([d.name, status, str(data.get("status_note", "")),
-                         paid_summary(data), cstr])
-    print_table(["專案", "狀態", "說明", "付費服務", "最後 commit"], rows)
+                         str(len(_todo(data)) or ""), cstr])
+    print_table(["專案", "狀態", "進度", "待辦", "最後 commit"], rows)
     return 0
 
 
@@ -277,12 +229,14 @@ def cmd_detail(root, name):
         print(data["status_note"])
     print(f"updated: {data.get('updated', '?')}   "
           f"最後 commit: {cdate.isoformat() if cdate else '-'}")
-    if isinstance(data.get("commands"), dict) and data["commands"]:
-        print("\n指令:")
-        for k, v in data["commands"].items():
-            print(f"  {k}:")
-            print(f"    {v}")
-    paid = data.get("paid", [])
+    todo = _todo(data)
+    if todo:
+        print("\n待辦:")
+        for t in todo:
+            print(f"  - {t}")
+    else:
+        print("\n待辦: 無")
+    paid = _paid(data)
     if paid:
         print("\n付費服務:")
         for p in paid:
@@ -301,7 +255,7 @@ def cmd_money(root):
         data, _ = load_manifest(d)
         if not data:
             continue
-        for p in data.get("paid", []):
+        for p in _paid(data):
             rows.append([d.name, str(p.get("service", "?")),
                          str(p.get("billing", "?")),
                          str(p.get("monthly_est", "?")),
@@ -336,81 +290,52 @@ def cmd_remote(root):
     return 0
 
 
-# --- proj html: 自包含 HTML dashboard ---
-
-# 活躍度階梯:有人在動 → 建置中 → 上線自走沒人動 → 擱置 → 結案 → 棄置。
-# 同時決定 KPI 磚塊順序與卡片排序,兩邊共用一份不會漂開。
-STATUS_ORDER = ["active", "mvp", "idle", "paused", "done", "abandoned"]
+# --- proj html: 自包含的唯讀看板,一張卡 = 一個專案 ---
 
 _CSS = """
-:root{--bg:#f7f7f6;--surf:#fff;--ink:#1a1a1a;--mut:#6b6b6b;--line:#e3e3e0;--warn-i:#b45309}
-@media(prefers-color-scheme:dark){:root{--bg:#161615;--surf:#1f1f1e;--ink:#e8e8e6;--mut:#9a9a97;--line:#333330;--warn-i:#fbbf24}}
+:root{color-scheme:light dark;--page:#f6f7f9;--card:#fff;--ink:#172b4d;--mut:#56657e;--edge:#bcc5d3;--ring:#8290a6;--focus:#1558bc}
+@media(prefers-color-scheme:dark){:root{--page:#14171c;--card:#20252d;--ink:#e6ebf3;--mut:#a3aebf;--edge:#4d586a;--ring:#8d9bb0;--focus:#8ab4f8}}
 *{box-sizing:border-box}
-body{padding:24px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Noto Sans TC",sans-serif;max-width:1440px;margin:0 auto}
-h1{font-size:20px;font-weight:600;margin:0 0 20px}
-.kpis{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:28px}
-.kpi{display:flex;flex-direction:column;gap:2px;padding:12px 16px;background:var(--surf);border:1px solid var(--line);border-radius:10px;font:inherit;color:inherit;text-align:left}
-button.kpi{cursor:pointer}
-.kpi-n{font-size:22px;font-weight:600}
-.kpi-l{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:5px}
-.kpi.active{outline:2px solid var(--ink)}
-.kpi-warn .kpi-n{color:var(--warn-i)}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
-.card{display:flex;flex-direction:column;gap:11px;min-width:0;background:var(--surf);border:1px solid var(--line);border-left:3px solid var(--s-i);border-radius:12px;padding:14px 18px}
-.c-head{display:flex;flex-direction:column;gap:3px;min-width:0}
-.c-badge{display:flex;align-items:center;gap:6px}
-.c-badge .commit{margin-left:auto}
-.card h3{font-size:15px;font-weight:600;margin:0;font-family:ui-monospace,monospace;word-break:break-all}
-.commit{font-size:11px;color:var(--mut)}
-.c-body{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 12px;align-items:baseline;min-width:0}
-.band-k{font-size:11px;color:var(--mut)}
-.band-v{min-width:0;font-size:13px}
-.band-v.next{color:var(--mut)}
-.badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--s-b);color:var(--s-i)}
-.dot{width:8px;height:8px;border-radius:999px;display:inline-block;background:var(--s-i)}
-[data-status="active"]{--s-i:#15803d;--s-b:#dcfce7}
-[data-status="mvp"]{--s-i:#1d4ed8;--s-b:#dbeafe}
-[data-status="idle"]{--s-i:#7c3aed;--s-b:#ede9fe}
-[data-status="done"]{--s-i:#525252;--s-b:#ececec}
-[data-status="paused"]{--s-i:#b45309;--s-b:#fef3c7}
-[data-status="abandoned"]{--s-i:#737373;--s-b:#f0f0f0}
-[data-status="unregistered"]{--s-i:#737373;--s-b:#f0f0f0}
-[data-status="broken"]{--s-i:#b91c1c;--s-b:#fee2e2}
-@media(prefers-color-scheme:dark){
-[data-status="active"]{--s-i:#4ade80;--s-b:#0f2f1a}
-[data-status="mvp"]{--s-i:#60a5fa;--s-b:#14243d}
-[data-status="idle"]{--s-i:#a78bfa;--s-b:#241a3d}
-[data-status="done"]{--s-i:#a3a3a3;--s-b:#2c2c2a}
-[data-status="paused"]{--s-i:#fbbf24;--s-b:#3a2c07}
-[data-status="abandoned"]{--s-i:#8a8a87;--s-b:#262624}
-[data-status="unregistered"]{--s-i:#8a8a87;--s-b:#262624}
-[data-status="broken"]{--s-i:#f87171;--s-b:#3a0f0f}
+body{margin:0;padding:28px 32px 40px;background:var(--page);color:var(--ink);font:14px/1.55 "Segoe UI","Noto Sans TC","Microsoft JhengHei UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:22px}
+h1{margin:0;font-size:24px;font-weight:600;line-height:1.3}
+header p{margin:0;color:var(--mut)}
+header .gen{margin-left:auto;font-size:13px}
+.board{display:flex;align-items:flex-start;gap:28px}
+.col{flex:1 1 0;min-width:0}
+.fold .list{display:none}
+h2{margin:0 0 12px;font-size:16px;font-weight:600;line-height:1.4}
+.n{margin-left:8px;font-weight:400;color:var(--mut)}
+h2 button{all:unset;box-sizing:border-box;cursor:pointer}
+h2 button:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:4px}
+.list{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:6px;padding:13px 16px 14px}
+.top{display:flex;align-items:baseline;gap:9px}
+h3{margin:0;font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.tag{font-size:12px;color:var(--mut)}
+time{margin-left:auto;flex:none;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.card p{margin:5px 0 0;color:var(--mut);overflow-wrap:anywhere}
+ul{list-style:none;margin:11px 0 0;padding:0}
+li{position:relative;padding-left:19px;overflow-wrap:anywhere}
+li+li{margin-top:4px}
+li::before{content:"";position:absolute;left:1px;top:.45em;width:9px;height:9px;border:1.5px solid var(--ring);border-radius:50%}
+@media(min-width:901px){
+.fold{flex:0 0 40px}
+.fold+.fold{margin-left:-14px}
+.fold button{width:40px;line-height:38px;writing-mode:vertical-rl;padding:14px 0;border:1px solid var(--edge);border-radius:6px}
+.fold button:hover{background:var(--card)}
+.fold .n{margin:8px 0 0}
 }
-.stale{color:var(--warn-i)}
-.cmds{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:5px 8px;align-items:baseline}
-.cmds>*{min-width:0}
-.cmd-k{color:var(--mut);font-size:11px}
-/* grid cell 預設 stretch 會把 code 背景拉成整欄寬(短指令後拖一條空白條);縮回內容寬 */
-.cmds code{justify-self:start}
-.cmds code{background:var(--bg);padding:2px 6px;border-radius:5px;font-family:ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.copy{border:1px solid var(--line);background:var(--surf);color:var(--mut);border-radius:5px;cursor:pointer;padding:1px 6px}
-.cost-sum{font-size:13px;overflow-wrap:anywhere}
-.cost-warn{color:var(--warn-i)}
-/* margin-top:auto 在 .card 這個 flex column 裡把 tag 列頂到卡片底;同列卡片等高(align-items
-   :stretch),於是各卡的 tag 列對齊同一條底線。c-body 也是 flex child,兩者是姊妹不是巢狀 */
-.tags-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
-.paid{font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid var(--line)}
-.paid-usage{color:var(--warn-i);border-color:var(--warn-i)}
-.paid-free{color:var(--mut)}
-/* 語言 chip 填色(無邊框),與服務 chip(描邊)一眼區分:「用什麼建」vs「付什麼錢」 */
-.lang{font-size:11px;padding:2px 8px;border-radius:6px;background:var(--line);color:var(--ink)}
-@media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:760px){.cards{grid-template-columns:1fr}}
+@media(max-width:900px){
+body{padding:20px 14px}
+.board{flex-direction:column;align-items:stretch}
+.col{flex:none}
+header .gen{margin-left:0}
+}
 """
 
 _JS = """
-document.querySelectorAll('.kpi-status').forEach(function(b){b.addEventListener('click',function(){var f=b.dataset.filter;var on=b.classList.toggle('active');document.querySelectorAll('.kpi-status').forEach(function(x){if(x!==b)x.classList.remove('active')});document.querySelectorAll('.card').forEach(function(c){c.style.display=(!on||c.dataset.status===f)?'':'none'})})});
-document.querySelectorAll('.copy').forEach(function(b){b.addEventListener('click',function(){if(navigator.clipboard)navigator.clipboard.writeText(b.dataset.cmd);var t=b.textContent;b.textContent='OK';setTimeout(function(){b.textContent=t},900)})});
+document.querySelectorAll("h2 button").forEach(function(b){b.addEventListener("click",function(){b.setAttribute("aria-expanded",!b.closest(".col").classList.toggle("fold"))})});
 """
 
 
@@ -419,232 +344,96 @@ def _e(s):
 
 
 def _collect(root):
-    """dashboard 用的資料列。未登記（無 PROJECT.toml）不收——沒 manifest 就沒東西可掃視,
-    空卡片只是佔位;要點名它們用終端 `proj`。manifest 損壞照收(那是錯誤,要看得到)。"""
+    """看板的資料列,依最後 commit 新到舊。沒有 PROJECT.toml 的不收(用 `proj` 點名)。
+    讀不出來或 status 不認得的放第一欄最前面並標明:那是要修的錯誤,不能默默消失。"""
     rows = []
     for d in find_projects(root):
         data, err = load_manifest(d)
-        cdate = last_commit_date(d)
-        cstr = cdate.isoformat() if cdate else "-"
-        if err:
-            rows.append({"name": d.name, "status": "manifest 損壞", "skey": "broken",
-                         "note": "", "commands": {}, "paid": [], "langs": _langs(data, d),
-                         "commit": cstr, "stale": False})
-        elif data is None:
+        if data is None and err is None:
             continue
-        else:
-            st = str(data.get("status", "?"))
-            rows.append({
-                "name": str(data.get("name", d.name)),
-                "status": st,
-                "skey": st if st in STATUS_ORDER else "unregistered",
-                "note": str(data.get("status_note", "")),
-                "commands": {str(k): str(v) for k, v in _commands(data).items()},
-                "paid": data.get("paid", []),
-                "langs": _langs(data, d),
-                "commit": cstr,
-                "stale": is_stale(data, cdate),
-            })
-    # 三層排序,靠 stable sort 由弱到強疊:名稱 → commit 日期新舊 → 狀態活躍度。
-    # commit 是 ISO 字串可直接字典序比,無 git 的 "-" 正規化成 "" 沉到組底
+        data = data or {}
+        cdate = last_commit_date(d)
+        status = data.get("status")
+        flag = ""
+        if err:
+            warn(f"{d.name}/PROJECT.toml 解析失敗: {err}")
+            flag = "PROJECT.toml 讀不出來"
+        elif status not in VALID_STATUSES:
+            flag = "status 不認得"
+        elif is_stale(data, cdate):
+            flag = "可能過時"
+        known = status in VALID_STATUSES
+        rows.append({
+            "name": str(data.get("name", d.name)),
+            "column": status if known else VALID_STATUSES[0],
+            "invalid": not known,
+            "flag": flag,
+            "note": str(data.get("status_note", "")),
+            "todo": _todo(data),
+            "commit": cdate,
+        })
     rows.sort(key=lambda r: r["name"])
-    rows.sort(key=lambda r: r["commit"] if r["commit"] != "-" else "", reverse=True)
-    rows.sort(key=lambda r: _status_rank(r["skey"]))
+    rows.sort(key=lambda r: r["commit"] or datetime.date.min, reverse=True)
+    rows.sort(key=lambda r: not r["invalid"])
     return rows
 
 
-def _status_rank(skey):
-    """manifest 損壞排最前——那是待修的錯誤,不是一種狀態,沉底就沒人看到。
-    認不得的 status 值排最後(照列但不假裝知道它多活躍)。"""
-    if skey == "broken":
-        return -1
-    try:
-        return STATUS_ORDER.index(skey)
-    except ValueError:
-        return len(STATUS_ORDER)
+def _render_card(r):
+    tag = f'<span class="tag">{_e(r["flag"])}</span>' if r["flag"] else ""
+    c = r["commit"]
+    when = (f'<time datetime="{c}" title="最後 commit {c}">{c.month}/{c.day}</time>'
+            if c else "")
+    note = f'<p>{_e(r["note"])}</p>' if r["note"] else ""
+    items = "".join(f"<li>{_e(t)}</li>" for t in r["todo"])
+    todo = f"<ul>{items}</ul>" if items else ""
+    return (f'<article class="card"><div class="top"><h3>{_e(r["name"])}</h3>{tag}{when}</div>'
+            f"{note}{todo}</article>")
 
 
-# 幣別顯示順序(固定,總和不因 dict 順序漂移)。只認明確前綴的 NT$／US$——裸 $ 在真實
-# 資料裡不是 free 的 "$0" 就是費率 "in$0.4 每1M tok"(無週期),都不該計入某幣別的月總和。
-_CUR_ORDER = ["NT$", "US$"]
-_MONTHLY_RE = re.compile(r"(NT\$|US\$)\s*(\d+(?:\.\d+)?)(?:\s*[-~]\s*(\d+(?:\.\d+)?))?\s*/\s*月")
-_YEARLY_RE = re.compile(r"(NT\$|US\$)\s*(\d+(?:\.\d+)?)(?:\s*[-~]\s*(\d+(?:\.\d+)?))?\s*/\s*年")
+def _render_column(key, title, folded, rows):
+    cards = "".join(_render_card(r) for r in rows)
+    label = f'{title}<span class="n">{len(rows)}</span>'
+    if folded:
+        label = f'<button aria-expanded="false" aria-controls="list-{key}">{label}</button>'
+    return (f'<section class="col{" fold" if folded else ""}"><h2>{label}</h2>'
+            f'<div class="list" id="list-{key}">{cards}</div></section>')
 
 
-def _parse_monthly(est):
-    """從自由文字抽一個(幣別, 月額 float);抽不出回 (None, None)=未估。
-    先找 /月(順帶吃到「NT$600/年（≈NT$50/月）」括號裡的人給月額),再退而找 /年 ÷12。
-    range 取中點。無週期標記(費率 每1M tok、純 ?、裸額)一律未估——不猜、不謊報 0。"""
-    s = str(est).replace(",", "")
-    for rx, div in ((_MONTHLY_RE, 1), (_YEARLY_RE, 12)):
-        m = rx.search(s)
-        if m:
-            lo = float(m.group(2))
-            hi = float(m.group(3)) if m.group(3) else lo
-            return m.group(1), (lo + hi) / 2 / div
-    return None, None
-
-
-def _fmt_amount(v):
-    # 非整數保留 1 位小數(range 中點如 10.5 不可被 int 捨入吃成 10——那是低估半塊,
-    # 且 Python 的 round 是銀行家捨入,10.5→10)。整數顯整數,免得 218.0 這種噪音。
-    r = round(v, 1)
-    return str(int(r)) if r == int(r) else str(r)
-
-
-def _cost_summary(paid):
-    """回傳 (總和 HTML, 已排序的 paid 清單)。同幣別相加、不同幣別以 + 分列;
-    非 free 但抽不出月額的計入「未估」不謊報 0;全 free 顯「免費」。"""
-    totals, unest = {}, 0
-    for p in paid:
-        b = _paid_bucket(str(p.get("billing", "")))
-        if b == "free":
-            continue
-        cur, val = _parse_monthly(p.get("monthly_est", ""))
-        if cur is None:
-            unest += 1
-        else:
-            totals[cur] = totals.get(cur, 0.0) + val
-    segs = [f"{c}{_fmt_amount(totals[c])}" for c in _CUR_ORDER if c in totals]
-    if segs:
-        html_out = _e(" + ".join(segs) + "/月")
-        if unest:
-            html_out += f' <span class="cost-warn">+{unest}未估</span>'
-    elif unest:
-        html_out = f'<span class="cost-warn">未估（{unest} 項）</span>'
-    else:
-        html_out = "免費"
-    ordered = sorted(paid, key=lambda p: _paid_bucket(str(p.get("billing", ""))) == "free")
-    return html_out, ordered
-
-
-def _paid_bucket(billing):
-    if billing in ("月費", "年費"):
-        return "fixed"
-    if billing == "free-tier":
-        return "free"
-    return "usage"
-
-
-def _render_kpi(rows):
-    counts = {}
-    for r in rows:
-        counts[r["skey"]] = counts.get(r["skey"], 0) + 1
-    fixed = usage = 0
-    for r in rows:
-        for p in r["paid"]:
-            b = _paid_bucket(str(p.get("billing", "")))
-            if b == "fixed":
-                fixed += 1
-            elif b == "usage":
-                usage += 1
-    tiles = [f'<div class="kpi"><span class="kpi-n">{len(rows)}</span><span class="kpi-l">專案</span></div>']
-    for st in STATUS_ORDER:
-        n = counts.get(st)
-        if n:
-            tiles.append(
-                f'<button class="kpi kpi-status" data-filter="{_e(st)}">'
-                f'<span class="kpi-n">{n}</span>'
-                f'<span class="kpi-l"><span class="dot" data-status="{_e(st)}"></span>{_e(st)}</span></button>')
-    tiles.append(f'<div class="kpi"><span class="kpi-n">{fixed}</span><span class="kpi-l">固定月費項</span></div>')
-    tiles.append(f'<div class="kpi kpi-warn"><span class="kpi-n">{usage}</span><span class="kpi-l">按用量待盯</span></div>')
-    return '<section class="kpis">' + "".join(tiles) + '</section>'
-
-
-def _render_bands(r):
-    """四條 band 順序固定、標籤固定、值欄共用同一條左邊界(CSS grid 第二欄);
-    空的 band 整條不輸出。status_note 的契約是「目前進度;下一步」——schema 保證的
-    這個結構原本在渲染時被丟掉(兩顆無標籤 bullet),現在標回去。"""
-    cells = []
-
-    def band(label, value_html):
-        if value_html:
-            cells.append(f'<span class="band-k">{label}</span>{value_html}')
-
-    # 不可先濾掉空段:";deploy next" 濾完會把第 2 段推到 index 0,「下一步」就被標成
-    # 「現況」——語意反轉。段序是位置資訊,只決定「哪一條 band 不顯示」,不重排。
-    segs = [s.strip() for s in str(r["note"]).replace("；", ";").split(";")]
-    band("現況", f'<div class="band-v now">{_e(segs[0])}</div>' if segs[0] else '')
-    # 3 段以上是違規資料(load_manifest 已 warn),渲染端不吞——併進「下一步」照顯,別靜默丟資料
-    rest = "；".join(s for s in segs[1:] if s)
-    band("下一步", f'<div class="band-v next">{_e(rest)}</div>' if rest else '')
-
-    # 收錄規範在 manifest schema 端執法(kit rule:只收「用它」的指令),
-    # 渲染端不做啟發式過濾——manifest 有什麼顯什麼
-    if r["commands"]:
-        cmd_cells = []
-        for k, v in r["commands"].items():
-            disp, full = _clamp(v, CARD_CMD_MAX)
-            t = f' title="{_e(full)}"' if full else ''
-            cmd_cells.append(
-                f'<span class="cmd-k">{_e(k)}</span><code{t}>{_e(disp)}</code>'
-                f'<button class="copy" data-cmd="{_e(v)}" title="複製">C</button>')
-        band("指令", f'<div class="band-v"><div class="cmds">{"".join(cmd_cells)}</div></div>')
-
-    # 花費 = 一行按月總和。逐項金額(混幣別、range、費率、?)在卡片上掃不出「這個專案花多少」,
-    # 所以收斂成單一總和;完整逐項在 `proj money` 與 manifest。未估項誠實標記不謊報 0——
-    # 一個把 ? 當 0 的總和會說專案免費,實際是未知(見 A 方案討論)。
-    #
-    # tag 列答的是「這專案用了什麼」不是「花多少」,所以與花費脫鉤、自成一列。它是 c-body 的
-    # 姊妹、.card(flex column)的直接子元素,靠 margin-top:auto 頂到卡片底——同列卡片等高,
-    # 各卡 tag 對齊同一條底線(與 c-body 分離,才能當 .card 的獨立 flex child)。
-    # 語言 chip(.lang,填色)排在服務 chip(.paid,描邊)前,一眼分「用什麼建的」與「付什麼錢」。
-    ordered = []
-    if r["paid"]:
-        summary, ordered = _cost_summary(r["paid"])
-        band("花費", f'<div class="band-v"><div class="cost-sum">{summary}</div></div>')
-    lang_chips = "".join(f'<span class="lang">{_e(l)}</span>' for l in r.get("langs", []))
-    svc_chips = "".join(
-        f'<span class="paid paid-{_paid_bucket(str(p.get("billing", "")))}">'
-        f'{_e(p.get("service", "?"))}</span>'
-        for p in ordered)
-    tags_row = f'<div class="tags-row">{lang_chips}{svc_chips}</div>' if (lang_chips or svc_chips) else ''
-
-    body = f'<div class="c-body">{"".join(cells)}</div>' if cells else ''
-    return body + tags_row
-
-
-def _render_cards(rows):
-    cards = []
-    for r in rows:
-        badge = f'<span class="badge" data-status="{_e(r["skey"])}">{_e(r["status"])}</span>'
-        stale = '<span class="stale" title="manifest 可能過時">⚠</span>' if r["stale"] else ''
-        cards.append(
-            f'<article class="card" data-status="{_e(r["skey"])}">'
-            f'<div class="c-head"><div class="c-badge">{badge}{stale}'
-            f'<span class="commit">{_e(r["commit"])}</span></div>'
-            f'<h3>{_e(r["name"])}</h3></div>'
-            f'{_render_bands(r)}</article>')
-    return '<section class="cards">' + "".join(cards) + '</section>'
-
-
-def _render_html(rows):
+def _render_html(rows, now):
+    total = sum(len(r["todo"]) for r in rows)
+    left = f"還有 {total} 件事沒做完" if total else "沒有未完成的事"
+    columns = "".join(
+        _render_column(key, title, folded, [r for r in rows if r["column"] == key])
+        for key, title, folded in COLUMNS)
     return (
         '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>proj dashboard</title><style>' + _CSS + '</style></head><body>'
-        '<h1>專案總覽</h1>'
-        + _render_kpi(rows) + _render_cards(rows)
-        + '<script>' + _JS + '</script></body></html>')
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f"<title>專案總覽</title><style>{_CSS}</style></head><body>"
+        f'<header><h1>專案總覽</h1><p>{left}</p>'
+        f'<p class="gen">{now:%m/%d %H:%M} 產生</p></header>'
+        f'<main class="board">{columns}</main><script>{_JS}</script></body></html>')
 
 
 def _open_in_browser(path):
+    """用 Start-Process 而不是 explorer.exe:後者開 WSL 的 UNC 路徑時瀏覽器不會出現
+    (2026-12-26 實測)。cli/audit/report.py 有同一份。"""
     print(f"dashboard: {path}", file=sys.stderr)
-    exe = shutil.which("explorer.exe")
+    exe = shutil.which("powershell.exe")
     if exe is None:
         return
     try:
         r = subprocess.run(["wslpath", "-w", str(path)],
                            capture_output=True, text=True, timeout=5)
         win = r.stdout.strip() if r.returncode == 0 else ""
+        if not win:
+            return
+        quoted = win.replace("'", "''")
+        r = subprocess.run([exe, "-NoProfile", "-Command", f"Start-Process '{quoted}'"],
+                           capture_output=True, timeout=20)
+        if r.returncode != 0:
+            warn("瀏覽器沒有打開,請自己開上面的路徑")
     except (OSError, subprocess.TimeoutExpired):
-        win = ""
-    if not win:
-        return
-    try:
-        subprocess.run([exe, win], timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+        warn("瀏覽器沒有打開,請自己開上面的路徑")
 
 
 def cmd_html(root):
@@ -652,7 +441,7 @@ def cmd_html(root):
     out = Path.home() / ".local" / "share" / "proj" / "dashboard.html"
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(_render_html(rows), encoding="utf-8")
+        out.write_text(_render_html(rows, datetime.datetime.now()), encoding="utf-8")
     except OSError as e:
         warn(f"無法寫入 {out}: {e}")
         return 1

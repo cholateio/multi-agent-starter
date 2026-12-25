@@ -1,23 +1,15 @@
-# PROJECT.toml — 專案 manifest(機器可讀,`proj` 指令據此做跨專案彙總)。
-# user-owned:kit 永不覆蓋。狀態/指令/付費服務改變時同步本檔,並更新 updated。
+# PROJECT.toml — 專案總覽的一張卡(`proj` 與 `proj html` 讀它)。user-owned:kit 永不覆蓋。
+# 只放現在的進度和還沒做完的事;內容不再是事實時就改,並更新 updated。
 
 name = "[專案名]"
-status = "active"          # active | mvp | idle | done | paused | abandoned
-                           # idle = 上線自走、無人開發、等訊號或新需求（還活著、還在花錢，
-                           #        跟 paused「連跑都不跑了」與 done「結案」都不同）
-status_note = "[目前進度];[下一步]"   # 兩段以分號隔開,每段一句話、上限 60 字;
-                                     # 細節(數據/hash/待辦清單)歸 LESSONS/commit,不寫這裡
-updated = 2026-07-11       # 最後一次人工確認本檔內容的日期
-# lang = ["Python", "Bash"] # 選填,覆蓋 dashboard 的語言 tag。預設從根標記檔自動偵測
-                           # (pyproject/package.json/go.mod…);偵測不到或想手指定時才填
+status = "active"          # active 進行中 | idle 維運中 | done 完成 | archived 封存
+status_note = "[目前進度]"  # 一句話、上限 60 字
+updated = 2026-12-26       # 最後一次人工確認本檔內容的日期
+todo = []                  # 真的要動手的事,一件一條,最多 5 條;done / archived 必須是空的
 
-[commands]                 # 只收「用它」的指令(本專案工具/服務的啟動與操作,可直接複製執行)。
-                           # 不收「開發它」的指令(dev/build/test/deploy——package.json/Makefile 查得到)。
-# summary = "uv run yt-summary <youtube-url>"
-
-# 每個付費/可能付費的外部服務一節 [[paid]];完全沒有就整段刪掉
+# 每個付費/可能付費的外部服務一節 [[paid]];完全沒有就整段刪掉。只給 `proj money` 看
 # [[paid]]
-# service = "OpenAI API"   # 只放服務名(dashboard 的 badge);說明歸註解 / cancel
+# service = "OpenAI API"   # 只放服務名;說明歸註解
 # billing = "按用量"        # 按用量 | 月費 | 年費 | free-tier
-# monthly_est = "US$3/月"   # 幣別前綴(NT$/US$)+ 週期(/月 或 /年),dashboard 才加得進月總和
+# monthly_est = "US$3/月"   # 幣別(NT$/US$)+ 金額 + 週期(/月 或 /年)
 # cancel = "拿掉 .env 的 key 即停"
