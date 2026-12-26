@@ -48,7 +48,7 @@ cd ~/projects/my-thing && claude
 
 `kit init` prints one bootstrap prompt; paste it into Claude to fill in the placeholders. `kit.toml` is the activation marker and holds the repo's visibility, license and protected paths (zones the AI may not edit without your confirmation). Existing files are never overwritten.
 
-Day to day you describe a task and approve the plan. Add a modifier to override sizing: `直接做` (just do it), `走完整流程` (full flow), or `請質疑這個設計` (challenge the design). Run `/kit:review` to pass the Stop gate, or `/kit:skip-review` to skip it with an audit trail. When you are done, say `收尾` or "wrap up": following `/kit:wrap-up`, the AI removes files nobody needs, brings the README, specs and `PROJECT.toml` back in line with reality, reruns the checks and reports. It asks you first about anything that could not be recovered. Do not enable `/codex:setup --enable-review-gate`; the kit's own gate does the same job without looping.
+Day to day you describe a task and approve the plan. Add a modifier to override sizing: `直接做` (just do it), `走完整流程` (full flow), or `請質疑這個設計` (challenge the design). Run `/kit:review` to pass the Stop gate, or `/kit:skip-review` to skip it with an audit trail. When you are done, say `收尾` or "wrap up": following `/kit:wrap-up`, the AI removes files nobody needs, brings the README, specs and `PROJECT.toml` back in line with reality, reruns the checks and reports. It deletes plans and idea notes that are over a month old and referenced nowhere, and asks you first about anything else that could not be recovered. Do not enable `/codex:setup --enable-review-gate`; the kit's own gate does the same job without looping.
 
 ### Checks, the change list and the acceptance card
 

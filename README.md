@@ -48,7 +48,7 @@ cd ~/projects/my-thing && claude
 
 `kit init` 會印出一段 bootstrap prompt；把它貼給 Claude，讓它把佔位內容填好。`kit.toml` 是啟用標記，記錄這個 repo 的可見度、授權和受保護路徑（沒有你確認，AI 就不能編輯的區域）。既有的檔案絕不會被覆寫。
 
-平常你只要描述任務、核准計畫。想推翻自動判定的規模，就加上修飾語：`直接做`、`走完整流程` 或 `請質疑這個設計`。執行 `/kit:review` 通過 Stop gate，或用 `/kit:skip-review` 跳過並留下稽核紀錄。做完後說「收尾」，AI 會照 `/kit:wrap-up` 清掉用不到的檔案、讓 README、規格與 `PROJECT.toml` 跟實況一致、跑完檢查再回報；救不回來的東西會先問你。不要啟用 `/codex:setup --enable-review-gate`；kit 自己的 gate 做的是同一件事，而且不會陷入迴圈。
+平常你只要描述任務、核准計畫。想推翻自動判定的規模，就加上修飾語：`直接做`、`走完整流程` 或 `請質疑這個設計`。執行 `/kit:review` 通過 Stop gate，或用 `/kit:skip-review` 跳過並留下稽核紀錄。做完後說「收尾」，AI 會照 `/kit:wrap-up` 清掉用不到的檔案、讓 README、規格與 `PROJECT.toml` 跟實況一致、跑完檢查再回報；超過一個月、沒人引用的舊計畫與想法文件會直接刪，其他救不回來的東西會先問你。不要啟用 `/codex:setup --enable-review-gate`；kit 自己的 gate 做的是同一件事，而且不會陷入迴圈。
 
 ### 檢查、變更清單與驗收卡
 
